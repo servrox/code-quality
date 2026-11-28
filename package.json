@@ -12,6 +12,7 @@
     "url": "git+https://github.com/servrox/code-quality.git"
   },
   "bin": {
+    "code-quality": "./quality/cli.mjs",
     "code-quality-check": "./check/cli.mjs",
     "code-quality-duplicates": "./jscpd/cli.mjs"
   },
@@ -21,7 +22,8 @@
     "jscpd",
     "dependency-cruiser",
     "src",
-    "check"
+    "check",
+    "quality"
   ],
   "type": "module",
   "exports": {
@@ -78,7 +80,7 @@
   },
   "scripts": {
     "lint": "ultracite check",
-    "lint:policy": "oxlint --config oxlint.policy.config.mjs oxlint oxfmt src dependency-cruiser jscpd scripts check",
+    "lint:policy": "oxlint --config oxlint.policy.config.mjs oxlint oxfmt src dependency-cruiser jscpd scripts check quality",
     "fix": "ultracite fix",
     "check": "pnpm lint && pnpm lint:policy && tsc --noEmit && node scripts/check.mjs",
     "test": "node --test tests/*.test.mjs",
@@ -96,6 +98,7 @@
     "@types/node": "26.6.6",
     "dependency-cruiser": "18.9.0",
     "jscpd": "5.4.3",
+    "knip": "6.48.0",
     "oxfmt": "0.78.0",
     "oxlint": "1.93.0",
     "oxlint-tsgolint": "7.0.2007",
@@ -105,8 +108,10 @@
   "peerDependencies": {
     "dependency-cruiser": "18.9.0",
     "jscpd": "5.4.3",
+    "knip": "6.48.0",
     "oxfmt": "0.78.0",
     "oxlint": "1.93.0",
+    "oxlint-tsgolint": "7.0.2007",
     "ultracite": "8.2.1"
   },
   "peerDependenciesMeta": {
@@ -114,6 +119,12 @@
       "optional": true
     },
     "jscpd": {
+      "optional": true
+    },
+    "knip": {
+      "optional": true
+    },
+    "oxlint-tsgolint": {
       "optional": true
     }
   },

@@ -8,26 +8,53 @@ Share linting, formatting, duplication, and dependency rules across TypeScript p
 
 ## Quick start
 
-Use Node.js **24.15.0 or newer**. Install the published npm package with the matching tools. The Git-scoped check CLI, duplicate-check CLI, runtime dependency preset, and runtime configuration factory require `0.2.0` or newer. If npm `latest` is still `0.1.0`, use a reviewed Git commit below to try those additions before the next release.
+Use Node.js **24.15.0 or newer** and the repository's existing package manager. Resolve the current stable published release during setup, repair or an explicit update. The CLI can prepare common root scripts and matching tool dependencies.
 
 ```sh
-pnpm add -D -E @servrox/code-quality@latest \
-  ultracite@8.2.1 oxlint@1.93.0 oxfmt@0.78.0 oxlint-tsgolint@7.0.2007
+npm view @servrox/code-quality@latest version engines peerDependencies dist.integrity deprecated --json
+pnpm dlx @servrox/code-quality@latest setup
+pnpm dlx @servrox/code-quality@latest setup --apply
+pnpm install
 ```
 
-<details>
-<summary>Install from a reviewed Git commit</summary>
+Use the package runner for your repository, such as `npm exec --package=@servrox/code-quality@latest -- code-quality setup` or `yarn dlx -p @servrox/code-quality@latest code-quality setup`. Run the command from the repository root. Setup and repair preview changes by default. Apply after reviewing any occupied script names and incompatible tool declarations.
 
-Replace `COMMIT_SHA` with a full 40-character SHA retained in the public repository.
+Keep `"@servrox/code-quality": "latest"` in root devDependencies and commit the concrete resolution in the existing lockfile. At update time refresh the package's lockfile resolution with your package manager and verify the selected version against the registry's stable release. Some release-age policies resolve an older version. Report the blocked version and keep the qualified lockfile when that happens. Use frozen installs for CI and normal verification. The runner uses the installed tools and does not consult the registry.
 
-```sh
-pnpm add -D -E '@servrox/code-quality@git+https://github.com/servrox/code-quality.git#COMMIT_SHA' \
-  ultracite@8.2.1 oxlint@1.93.0 oxfmt@0.78.0 oxlint-tsgolint@7.0.2007
+### Configure the full suite
+
+Set maintained roots and the native configuration paths in `code-quality.config.mjs`.
+
+```js
+export default {
+  roots: ["src", "test"],
+  lint: { config: "oxlint.config.ts", typeAware: true },
+  format: { config: "oxfmt.config.ts" },
+  deadcode: { config: "knip.config.ts" },
+  duplicates: {},
+  architecture: { config: ".dependency-cruiser.cjs", roots: ["src"] },
+};
 ```
 
-Review lockfile updates if GitHub regenerates archive compression and the archive integrity changes.
+Set Knip's project and entrypoints to the actual workspace layout and import the shared Dependency Cruiser preset in the architecture config before adding local boundaries. Lint, format, duplicates and architecture accept their own `roots`. Lint and format accept `ignorePath`, `disableNestedConfig` and `threads`. Duplicate settings accept extra `ignore` patterns. Configure scope and tool settings without copying the shared presets.
 
-</details>
+Use `scopes` to name repo-relative file globs for focused lint and format. Each pattern must select maintained source. Run `pnpm run quality:check --scope consultation` for a configured scope named `consultation`. Set `changedBase: "origin/main"` to use that branch's merge base with HEAD. An explicit `--base REF` compares against that ref.
+
+For additional mandatory checks, put their existing root script names in `extensions`, for example `extensions: ["check:import-boundaries"]`. The suite runs each script with the owning package manager and propagates failure. Knip, duplicates or architecture can use `{ exception: { reason, owner, revisit } }` when a reviewed repo decision establishes a blocker or inapplicability. The report identifies the gap.
+
+| Root script | Scope |
+| --- | --- |
+| `quality:check` | All five tools and repo extensions, including source checkouts without Git |
+| `quality:check:changed` | Git-selected files through Oxlint and Oxfmt |
+| `quality:report` | Findings and coverage, including `--json` |
+| `quality:fix` | Apply supported fixes and recheck files listed after `--` |
+| `quality:doctor` | Check manifest scripts, tool peers and configured paths |
+
+Run the full check in required CI after a frozen install. Valid reports can include failing findings. Use `quality:check` for the blocking exit status.
+
+### Existing findings
+
+The repository owner decides whether the gate requires zero findings or uses a reviewed migration baseline. To capture eligible debt, explicitly configure a `baseline` path on lint, deadcode, duplicates or architecture. Run `pnpm exec code-quality baseline create lint` for lint and review the resulting diff before adoption. Use `baseline prune lint` to make fixes permanent. These commands accept `deadcode`, `duplicates` or `architecture` as well. Keep unclassifiable findings and process failures blocking. Duplicate baselines track clone fingerprints and retain a total limit, which defaults to 3% when a baseline is configured. Specify a justified `threshold` if the accepted migration requires another limit. Zero duplicates is the default without a baseline.
 
 ### Configure a project
 
@@ -68,7 +95,7 @@ Projects keep root-only Oxlint options at their root. Environments, ignores and 
 
 For an existing codebase, run the additional checks directly and fix the reported findings. Use the optional baseline helpers only after the maintainer explicitly approves a scoped migration exception.
 
-Run `pnpm exec ultracite check` from the project root. Commit the manifest and lockfile with your project configs. Use `pnpm install --frozen-lockfile` in CI.
+Run `pnpm run quality:check` from the project root. Commit the manifest and lockfile with your project configs.
 
 ### Adapt the presets to a monorepo
 
