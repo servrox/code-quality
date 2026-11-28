@@ -1,0 +1,155 @@
+import { lstatSync, realpathSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { z } from "zod";
+
+const text = z.string().trim().min(1);
+const roots = z.array(text).min(1);
+const absent = z.never().optional();
+const exception = z.strictObject({ owner: text, reason: text, revisit: text });
+
+const formatOptions = z.strictObject({
+  config: text,
+  roots: roots.optional(),
+  ignorePath: text.optional(),
+  disableNestedConfig: z.boolean().optional(),
+  threads: z.number().int().positive().optional(),
+  baseline: absent,
+  exception: absent,
+});
+
+const excludedGate = z.strictObject({
+  exception,
+  baseline: absent,
+  config: absent,
+  roots: absent,
+  ignorePath: absent,
+  ignore: absent,
+  threshold: absent,
+});
+
+const optionalOptions = z.strictObject({
+  baseline: text.optional(),
+  config: absent,
+  roots: absent,
+  ignorePath: absent,
+  exception: absent,
+});
+
+const script = z.string().regex(/^[a-zA-Z0-9:_-]+$/u);
+
+const configModule = z.object({ default: z.unknown() });
+
+const configSchema = z.strictObject({
+  roots,
+  lint: formatOptions.extend({
+    baseline: text.optional(),
+    typeAware: z.boolean().optional(),
+  }),
+  format: formatOptions,
+  deadcode: z.union([optionalOptions.extend({ config: text }), excludedGate]),
+  duplicates: z.union([
+    optionalOptions.extend({
+      roots: roots.optional(),
+      ignore: z.array(text).default([]),
+      threshold: z.number().min(0).max(100).optional(),
+    }),
+    excludedGate,
+  ]),
+  architecture: z.union([
+    optionalOptions.extend({ config: text, roots: roots.optional() }),
+    excludedGate,
+  ]),
+  scopes: z.record(script, roots).default({}),
+  extensions: z.array(script).default([]),
+  changedBase: text.optional(),
+});
+
+/** @typedef {z.infer<typeof configSchema>} Config */
+/** @type {ReadonlyArray<"lint" | "format" | "deadcode" | "duplicates" | "architecture">} */
+export const gateNames = ["lint", "format", "deadcode", "duplicates", "architecture"];
+
+/** @param {string} file - Resolved path. @param {string} parent - Resolved containing directory. */
+const within = (file, parent) => {
+  const relative = path.relative(parent, file);
+
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+};
+
+/** @param {string} root - Canonical repository directory. @param {string} input - Relative path. */
+export const localPath = (root, input) => {
+  const candidate = path.resolve(root, input);
+
+  if (path.isAbsolute(input) || path.win32.isAbsolute(input) || !within(candidate, root)) {
+    throw new Error(`Expected a repository-relative path: ${input}`);
+  }
+
+  return candidate;
+};
+
+/** @param {string} root - Canonical repository directory. @param {string} input - Relative path. @param {string} [kind] - Entry description, allowing directories only for a source root. */
+export const verifyPath = (root, input, kind = "source root") => {
+  const candidate = localPath(root, input);
+  const stat = lstatSync(candidate, { throwIfNoEntry: false });
+
+  if (
+    stat === undefined ||
+    realpathSync(candidate) !== candidate ||
+    (!stat.isFile() && (kind !== "source root" || !stat.isDirectory()))
+  ) {
+    throw new Error(`Missing or invalid ${kind}: ${input}`);
+  }
+
+  const relative = path.relative(root, candidate);
+
+  return relative === "" ? "." : relative;
+};
+
+/** @param {string} root - Canonical repository directory. */
+export const loadConfig = async (root) => {
+  const configPath = verifyPath(root, "code-quality.config.mjs", "quality configuration");
+  const url = pathToFileURL(path.join(root, configPath));
+  /** @type {unknown} */
+  const loaded = await import(url.href);
+  const { default: config } = configModule.parse(loaded);
+
+  return configSchema.parse(config);
+};
+
+/** @param {string} root - Canonical repository directory. @param {string} baseline - Baseline path. */
+const verifyBaselineParent = (root, baseline) => {
+  const parent = path.dirname(localPath(root, baseline));
+
+  if (realpathSync(parent) !== parent) {
+    throw new Error("Baseline parent must be a real directory within the repository.");
+  }
+};
+
+/** @param {string} root - Repository directory. @param {string} name - Gate name. @param {Config[typeof gateNames[number]]} gate - Configured gate. */
+const verifyGate = (root, name, gate) => {
+  for (const source of gate.roots ?? []) {
+    verifyPath(root, source);
+  }
+
+  for (const file of [gate.config, gate.ignorePath]) {
+    if (file !== undefined) {
+      verifyPath(root, file, `${name} configuration`);
+    }
+  }
+
+  if (gate.baseline !== undefined) {
+    verifyBaselineParent(root, gate.baseline);
+  }
+};
+
+/** @param {string} root - Canonical repository directory. @param {Config} config - Quality configuration. */
+export const validateConfig = (root, config) => {
+  for (const source of config.roots) {
+    verifyPath(root, source);
+  }
+
+  for (const name of gateNames) {
+    verifyGate(root, name, config[name]);
+  }
+};

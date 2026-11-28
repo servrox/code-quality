@@ -1,0 +1,142 @@
+import { z } from "zod";
+
+import { normalizeLint } from "../src/baseline.mjs";
+import { runTool, toolError } from "./process.mjs";
+
+/** @typedef {import("./config.mjs").Config["lint"]} LintGate */
+/** @typedef {import("./config.mjs").Config["format"]} FormatGate */
+/** @typedef {{ files: string[], partial?: boolean, fix?: boolean }} Selection */
+
+const lintReport = z.object({
+  diagnostics: z.array(
+    z.object({
+      filename: z.string().min(1),
+      code: z.string().min(1).optional(),
+      message: z.string(),
+      labels: z
+        .array(z.object({ span: z.object({ line: z.number(), column: z.number() }) }))
+        .optional(),
+    })
+  ),
+  number_of_files: z.number().int().nonnegative(),
+});
+
+/** @param {string[]} files - Paths relative to the repository. */
+const operands = (files) => files.map((file) => `./${file}`);
+
+/** @param {LintGate | FormatGate} gate - Consumer Oxc settings. */
+const oxcArgs = (gate) => {
+  const args = ["--config", gate.config];
+
+  if (gate.ignorePath !== undefined) {
+    args.push("--ignore-path", gate.ignorePath);
+  }
+
+  if (gate.disableNestedConfig === true) {
+    args.push("--disable-nested-config");
+  }
+
+  if (gate.threads !== undefined) {
+    args.push("--threads", String(gate.threads));
+  }
+
+  return args;
+};
+
+/** @param {LintGate} gate - Consumer lint settings. @param {Selection} selection - Files and mode. */
+const lintArgs = (gate, selection) => {
+  const args = [...oxcArgs(gate), "--deny-warnings", "--format", "json"];
+
+  if (gate.typeAware === true) {
+    args.push("--type-aware");
+  }
+
+  if (selection.partial === true) {
+    args.push("--no-error-on-unmatched-pattern");
+  }
+
+  if (selection.fix === true) {
+    args.push("--fix");
+  }
+
+  return [...args, "--", ...operands(selection.files)];
+};
+
+/** @param {string} root - Root directory. @param {string} entry - Installed bin. @param {LintGate} gate - Consumer lint settings. @param {Selection} selection - Files and mode. */
+export const lint = (root, entry, gate, selection) => {
+  const result = runTool(root, "oxlint", entry, lintArgs(gate, selection));
+  const report = lintReport.parse(JSON.parse(result.stdout));
+  const { diagnostics, number_of_files: checked } = report;
+
+  if (result.status > 1 || (result.status !== 0 && diagnostics.length === 0)) {
+    throw toolError("Oxlint", result);
+  }
+
+  if (selection.partial === true && checked === 0 && diagnostics.length === 0) {
+    return { checked, findings: [] };
+  }
+
+  const failures = diagnostics.filter(({ code }) => code === undefined);
+
+  if (failures.length > 0) {
+    const preview = failures
+      .slice(0, 12)
+      .map(({ filename, message }) => `${filename}: ${message}`)
+      .join("\n");
+
+    throw new Error(
+      `Oxlint produced ${failures.length} diagnostics without a rule code. Resolve them before evaluating the lint report.\n${preview}`
+    );
+  }
+
+  const findings = normalizeLint(report).map((finding, index) => ({
+    ...finding,
+    rawMessage: diagnostics[index].message,
+    location: diagnostics[index].labels?.[0]?.span,
+  }));
+
+  return { checked, findings };
+};
+
+/** @param {FormatGate} gate - Consumer format settings. @param {Selection} selection - Files and mode. */
+const formatArgs = (gate, selection) => {
+  const args = [...oxcArgs(gate), selection.fix === true ? "--write" : "--check"];
+
+  if (selection.partial === true) {
+    args.push("--no-error-on-unmatched-pattern");
+  }
+
+  return [...args, "--", ...operands(selection.files)];
+};
+
+/** @param {ReturnType<typeof runTool>} result - Oxfmt subprocess result. @param {boolean} partial - An empty selection may be valid. */
+const formatCount = (result, partial) => {
+  const count = /\bon (?<count>\d+) files? using \d+ threads?\./u.exec(result.stdout);
+  const checked = Number(count?.groups?.count ?? 0);
+
+  if (result.status > 1 || (checked === 0 && (!partial || result.status !== 0))) {
+    throw toolError("Oxfmt", result);
+  }
+
+  return checked;
+};
+
+/** @param {string} root - Root directory. @param {string} entry - Installed bin. @param {FormatGate} gate - Consumer format settings. @param {Selection} selection - Files and mode. */
+export const format = (root, entry, gate, selection) => {
+  const result = runTool(root, "oxfmt", entry, formatArgs(gate, selection));
+  const checked = formatCount(result, selection.partial === true);
+  const paths = [...result.stdout.matchAll(/^(?<file>.+) \(\d+(?:\.\d+)?ms\)$/gmu)];
+
+  if (result.status !== 0 && (paths.length === 0 || result.stderr.trim() !== "")) {
+    throw toolError("Oxfmt", result);
+  }
+
+  const findings = paths.map((match) => ({
+    file: match.groups?.file ?? match[0],
+    rule: "format",
+    message: "Run the formatter.",
+    value: 1,
+  }));
+
+  return { checked, findings };
+};
