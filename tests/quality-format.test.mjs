@@ -36,8 +36,12 @@ const fixture = (context) => {
   write("package.json", '{"type":"module"}\n');
   write("selected.mjs", unformatted);
 
+  const env = { ...process.env, FORCE_COLOR: "3" };
+  delete env.NO_COLOR;
+
   /** @param {...string} args - CLI arguments. */
-  const run = (...args) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf-8" });
+  const run = (...args) =>
+    spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf-8", env });
 
   return { cwd, run, write };
 };
@@ -51,7 +55,7 @@ const formatGate = (stdout) => {
   return gate;
 };
 
-void test("report includes formatting findings when Oxfmt uses its defaults", (context) => {
+void test("report includes plain file paths when Oxfmt uses its defaults with color", (context) => {
   const { run } = fixture(context);
   const result = run("report", "--json", "--", "selected.mjs");
   const gate = formatGate(result.stdout);
@@ -79,7 +83,9 @@ void test("report blocks malformed source even when another file has formatting 
   assert.equal(result.status, 1, result.stderr);
   const gate = formatGate(result.stdout);
   assert.equal(gate.status, "blocked");
-  assert.match(gate.error ?? "", /invalid\.mjs/u);
+  const diagnostic = gate.error ?? "";
+  assert.match(diagnostic, /invalid\.mjs/u);
+  assert.equal(diagnostic.includes("\u001B"), false);
 });
 
 void test("report blocks a malformed native Oxfmt configuration", (context) => {

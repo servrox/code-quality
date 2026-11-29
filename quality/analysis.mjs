@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 
 import { z } from "zod";
 
@@ -146,7 +147,14 @@ const formatCount = (result, partial) => {
 
 /** @param {string} root - Root directory. @param {string} entry - Installed bin. @param {FormatGate} gate - Consumer format settings. @param {Selection} selection - Files and mode. */
 export const format = (root, entry, gate, selection) => {
-  const result = runTool(root, "oxfmt", entry, formatArgs(root, gate, selection));
+  const output = runTool(root, "oxfmt", entry, formatArgs(root, gate, selection));
+
+  const result = {
+    status: output.status,
+    stdout: stripVTControlCharacters(output.stdout),
+    stderr: stripVTControlCharacters(output.stderr),
+  };
+
   const checked = formatCount(result, selection.partial === true);
   const paths = [...result.stdout.matchAll(/^(?<file>.+) \(\d+(?:\.\d+)?ms\)$/gmu)];
   const stderr = result.stderr.trim();

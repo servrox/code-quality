@@ -25,7 +25,7 @@ const architecturePreset = fileURLToPath(
 
 const defaultArchitectureExclude = readFileSync(new URL("default.ignore", import.meta.url), "utf-8")
   .trim()
-  .split("\n")
+  .split(/\r?\n/u)
   .map((directory) => directory.slice(0, -1).replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
   .join("|");
 
