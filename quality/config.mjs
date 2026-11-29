@@ -10,7 +10,7 @@ const absent = z.never().optional();
 const exception = z.strictObject({ owner: text, reason: text, revisit: text });
 
 const formatOptions = z.strictObject({
-  config: text,
+  config: text.optional(),
   roots: roots.optional(),
   ignorePath: text.optional(),
   disableNestedConfig: z.boolean().optional(),
@@ -48,7 +48,7 @@ const configSchema = z.strictObject({
     typeAware: z.boolean().optional(),
   }),
   format: formatOptions,
-  deadcode: z.union([optionalOptions.extend({ config: text }), excludedGate]),
+  deadcode: z.union([optionalOptions.extend({ config: text.optional() }), excludedGate]),
   duplicates: z.union([
     optionalOptions.extend({
       roots: roots.optional(),
@@ -58,13 +58,35 @@ const configSchema = z.strictObject({
     excludedGate,
   ]),
   architecture: z.union([
-    optionalOptions.extend({ config: text, roots: roots.optional() }),
+    optionalOptions.extend({ config: text.optional(), roots: roots.optional() }),
     excludedGate,
   ]),
   scopes: z.record(script, roots).default({}),
   extensions: z.array(script).default([]),
   changedBase: text.optional(),
 });
+
+const explicitConfigSchema = configSchema.extend({
+  lint: configSchema.shape.lint.extend({ config: text }),
+  format: formatOptions.extend({ config: text }),
+  deadcode: z.union([optionalOptions.extend({ config: text }), excludedGate]),
+  architecture: z.union([
+    optionalOptions.extend({ config: text, roots: roots.optional() }),
+    excludedGate,
+  ]),
+});
+
+const qualityConfigFile = "code-quality.config.mjs";
+
+const architectureConfigs = [
+  ".dependency-cruiser.json",
+  ".dependency-cruiser.js",
+  ".dependency-cruiser.cjs",
+  ".dependency-cruiser.mjs",
+  ".dependency-cruiser.ts",
+  ".dependency-cruiser.cts",
+  ".dependency-cruiser.mts",
+];
 
 /** @typedef {z.infer<typeof configSchema>} Config */
 /** @type {ReadonlyArray<"lint" | "format" | "deadcode" | "duplicates" | "architecture">} */
@@ -108,13 +130,28 @@ export const verifyPath = (root, input, kind = "source root") => {
 
 /** @param {string} root - Canonical repository directory. */
 export const loadConfig = async (root) => {
-  const configPath = verifyPath(root, "code-quality.config.mjs", "quality configuration");
+  if (lstatSync(path.join(root, qualityConfigFile), { throwIfNoEntry: false }) === undefined) {
+    const config = architectureConfigs.find(
+      (file) => lstatSync(path.join(root, file), { throwIfNoEntry: false }) !== undefined
+    );
+
+    return configSchema.parse({
+      roots: ["."],
+      lint: {},
+      format: {},
+      deadcode: {},
+      duplicates: {},
+      architecture: { config },
+    });
+  }
+
+  const configPath = verifyPath(root, qualityConfigFile, "quality configuration");
   const url = pathToFileURL(path.join(root, configPath));
   /** @type {unknown} */
   const loaded = await import(url.href);
   const { default: config } = configModule.parse(loaded);
 
-  return configSchema.parse(config);
+  return explicitConfigSchema.parse(config);
 };
 
 /** @param {string} root - Canonical repository directory. @param {string} baseline - Baseline path. */

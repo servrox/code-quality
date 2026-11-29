@@ -1,21 +1,33 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { z } from "zod";
 
 import duplicatePreset from "../jscpd/core.json" with { type: "json" };
 import { normalizeKnip } from "../src/baseline.mjs";
+import { verifyPath } from "./config.mjs";
 import { duplicateBaseline } from "./duplicate-baseline.mjs";
 import { coverageSchema, verifyArchitectureCoverage } from "./graph-coverage.mjs";
 import { readJson, runTool, toolError } from "./process.mjs";
 
-/** @typedef {{ config: string }} GraphConfig */
+/** @typedef {{ config?: string }} GraphConfig */
 /** @typedef {{ ignore: string[], threshold?: number }} DuplicateConfig */
 /** @typedef {{ files: string[], baseline?: string }} DuplicateSelection */
 /** @typedef {DuplicateSelection & { capture?: boolean }} DuplicateScan */
 
 const reporter = import.meta.filename;
+
+const architecturePreset = fileURLToPath(
+  new URL("../dependency-cruiser/core.cjs", import.meta.url)
+);
+
+const defaultArchitectureExclude = readFileSync(new URL("default.ignore", import.meta.url), "utf-8")
+  .trim()
+  .split(/\r?\n/u)
+  .map((directory) => directory.slice(0, -1).replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
+  .join("|");
 
 const checkedFiles = z.object({
   processed: z.number().int().positive("Knip processed no source files."),
@@ -69,8 +81,7 @@ export const deadcode = (root, entry, gate) => {
     const issues = path.join(directory, "issues.json");
 
     const result = runTool(root, "knip", entry, [
-      "--config",
-      gate.config,
+      ...(gate.config === undefined ? [] : ["--config", gate.config]),
       "--reporter",
       "json",
       "--output-file",
@@ -97,19 +108,28 @@ export const deadcode = (root, entry, gate) => {
   }
 };
 
-/** @param {z.infer<typeof violation>} finding - A validated graph violation. */
-const normalizeViolation = ({ from, to, rule, cycle }) => ({
-  file: from,
-  rule: rule.name,
-  message: [to, ...(cycle ?? [])].join(" → "),
-  value: 1,
-});
+/** @param {string} root - Repository directory. @param {GraphConfig} gate - Consumer architecture settings. */
+const architectureArgs = (root, gate) => {
+  const args = ["--config", gate.config ?? architecturePreset];
+  const tsConfig = "tsconfig.json";
+
+  if (
+    gate.config === undefined &&
+    lstatSync(path.join(root, tsConfig), { throwIfNoEntry: false }) !== undefined
+  ) {
+    args.push("--ts-config", verifyPath(root, tsConfig, "architecture TypeScript configuration"));
+  }
+
+  return args;
+};
 
 /** @param {string} root @param {string} entry @param {GraphConfig} gate @param {string[]} files */
 export const architecture = (root, entry, gate, files) => {
   const result = runTool(root, "dependency-cruiser", entry, [
-    "--config",
-    gate.config,
+    ...architectureArgs(root, gate),
+    ...(gate.config === undefined
+      ? ["--exclude", `(?:^|/)(?:${defaultArchitectureExclude})(?:/|$)`]
+      : []),
     "--output-type",
     "json",
     "--no-ignore-known",
@@ -117,6 +137,10 @@ export const architecture = (root, entry, gate, files) => {
     "--",
     ...files.map((file) => `./${file}`),
   ]);
+
+  if (result.status !== 0 && result.stdout.trim() === "") {
+    throw toolError("Dependency Cruiser", result);
+  }
 
   const { summary } = architectureReport.parse(JSON.parse(z.string().parse(result.stdout)));
 
@@ -128,7 +152,12 @@ export const architecture = (root, entry, gate, files) => {
 
   const findings = summary.violations
     .filter(({ rule }) => rule.severity !== "ignore")
-    .map(normalizeViolation);
+    .map(({ from, to, rule, cycle }) => ({
+      file: from,
+      rule: rule.name,
+      message: [to, ...(cycle ?? [])].join(" → "),
+      value: 1,
+    }));
 
   if (summary.advisedExitCode !== 0 && findings.length === 0) {
     throw toolError("Dependency Cruiser", result);

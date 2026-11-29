@@ -19,11 +19,26 @@ pnpm install
 
 Use the package runner for your repository, such as `npm exec --package=@servrox/code-quality@latest -- code-quality setup` or `yarn dlx -p @servrox/code-quality@latest code-quality setup`. Run the command from the repository root. Setup and repair preview changes by default. Apply after reviewing any occupied script names and incompatible tool declarations.
 
+Setup and repair edit `package.json`. If setup reports an occupied script, review its manifest entry even if the referenced file was deleted. If a tool version conflicts, review the version required by the chosen release before changing the pin.
+
+If `pnpm dlx` reports multiple binaries, check which release it resolved. Releases before 0.3.0 did not include the setup command. Use `pnpm dlx --package=@servrox/code-quality@0.3.0 code-quality setup` to select the release and executable explicitly.
+
+The exact version in that command selects the setup CLI. The subsequent install still resolves the `latest` entry in the manifest. If the release-age policy selects an older version, wait for the intended release to become eligible or, if your policy allows it, use a package-specific exception for that install:
+
+```sh
+pnpm --config.minimum-release-age-exclude=@servrox/code-quality install
+pnpm list @servrox/code-quality --depth 0
+```
+
 Keep `"@servrox/code-quality": "latest"` in root devDependencies and commit the concrete resolution in the existing lockfile. At update time refresh the package's lockfile resolution with your package manager and verify the selected version against the registry's stable release. Some release-age policies resolve an older version. Report the blocked version and keep the qualified lockfile when that happens. Use frozen installs for CI and normal verification. The runner uses the installed tools and does not consult the registry.
 
 ### Configure the full suite
 
-Set maintained roots and the native configuration paths in `code-quality.config.mjs`.
+Without `code-quality.config.mjs`, the suite uses the repository root as its source scope. Oxlint and Oxfmt exclude dependency and generated-output directories and discover native configs. Knip uses native config discovery. Dependency Cruiser uses its conventional root config or the shared cycle rule with dependency and generated-output exclusions. jscpd uses the shared duplicate policy.
+
+The shared cycle fallback also reads a root `tsconfig.json`, when present, so TypeScript path aliases and import emit settings apply to the graph. For custom TypeScript config paths or workspace-specific settings, provide a native Dependency Cruiser config. Its settings take precedence over the fallback.
+
+Create `code-quality.config.mjs` to set maintained roots, point to custom tool configs or define scopes, baselines and extensions. The suite validates the file when present.
 
 ```js
 export default {

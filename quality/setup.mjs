@@ -41,7 +41,7 @@ const planScripts = (existing, blockers) =>
 
       if (existing[name] !== command) {
         blockers.push(
-          `scripts.${name} already runs ${JSON.stringify(existing[name])}. Move it before installing ${JSON.stringify(command)}.`
+          `package.json defines scripts.${name} as ${JSON.stringify(existing[name])}. Rename or remove that entry before installing ${JSON.stringify(command)}.`
         );
       }
 
