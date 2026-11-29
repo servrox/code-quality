@@ -1,0 +1,14 @@
+.git/
+node_modules/
+dist/
+build/
+coverage/
+generated/
+_generated/
+.cache/
+.astro/
+.next/
+.output/
+test-results/
+playwright-report/
+reports/

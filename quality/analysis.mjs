@@ -1,3 +1,7 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { z } from "zod";
 
 import { normalizeLint } from "../src/baseline.mjs";
@@ -27,6 +31,10 @@ const noFormatConfigMessage =
 /** @param {string[]} files - Paths relative to the repository. */
 const operands = (files) => files.map((file) => `./${file}`);
 
+const defaultIgnore = fileURLToPath(new URL("default.ignore", import.meta.url));
+
+const defaultIgnorePatterns = readFileSync(defaultIgnore, "utf-8").trim().split("\n");
+
 /** @param {LintGate | FormatGate} gate - Consumer Oxc settings. */
 const oxcArgs = (gate) => {
   const args = gate.config === undefined ? [] : ["--config", gate.config];
@@ -49,6 +57,10 @@ const oxcArgs = (gate) => {
 /** @param {LintGate} gate - Consumer lint settings. @param {Selection} selection - Files and mode. */
 const lintArgs = (gate, selection) => {
   const args = [...oxcArgs(gate), "--deny-warnings", "--format", "json"];
+
+  if (gate.config === undefined) {
+    args.push(...defaultIgnorePatterns.map((pattern) => `--ignore-pattern=${pattern}`));
+  }
 
   if (gate.typeAware === true) {
     args.push("--type-aware");
@@ -101,9 +113,17 @@ export const lint = (root, entry, gate, selection) => {
   return { checked, findings };
 };
 
-/** @param {FormatGate} gate - Consumer format settings. @param {Selection} selection - Files and mode. */
-const formatArgs = (gate, selection) => {
+/** @param {string} root - Consumer root. @param {FormatGate} gate - Consumer format settings. @param {Selection} selection - Files and mode. */
+const formatArgs = (root, gate, selection) => {
   const args = [...oxcArgs(gate), selection.fix === true ? "--write" : "--check"];
+
+  if (gate.config === undefined) {
+    const ignores = [".gitignore", ".prettierignore"].filter((file) =>
+      existsSync(path.join(root, file))
+    );
+
+    args.push(...[...ignores, defaultIgnore].map((file) => `--ignore-path=${file}`));
+  }
 
   if (selection.partial === true) {
     args.push("--no-error-on-unmatched-pattern");
@@ -126,7 +146,7 @@ const formatCount = (result, partial) => {
 
 /** @param {string} root - Root directory. @param {string} entry - Installed bin. @param {FormatGate} gate - Consumer format settings. @param {Selection} selection - Files and mode. */
 export const format = (root, entry, gate, selection) => {
-  const result = runTool(root, "oxfmt", entry, formatArgs(gate, selection));
+  const result = runTool(root, "oxfmt", entry, formatArgs(root, gate, selection));
   const checked = formatCount(result, selection.partial === true);
   const paths = [...result.stdout.matchAll(/^(?<file>.+) \(\d+(?:\.\d+)?ms\)$/gmu)];
   const stderr = result.stderr.trim();

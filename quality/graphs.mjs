@@ -1,4 +1,4 @@
-import { lstatSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +22,12 @@ const reporter = import.meta.filename;
 const architecturePreset = fileURLToPath(
   new URL("../dependency-cruiser/core.cjs", import.meta.url)
 );
+
+const defaultArchitectureExclude = readFileSync(new URL("default.ignore", import.meta.url), "utf-8")
+  .trim()
+  .split("\n")
+  .map((directory) => directory.slice(0, -1).replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
+  .join("|");
 
 const checkedFiles = z.object({
   processed: z.number().int().positive("Knip processed no source files."),
@@ -121,6 +127,9 @@ const architectureArgs = (root, gate) => {
 export const architecture = (root, entry, gate, files) => {
   const result = runTool(root, "dependency-cruiser", entry, [
     ...architectureArgs(root, gate),
+    ...(gate.config === undefined
+      ? ["--exclude", `(?:^|/)(?:${defaultArchitectureExclude})(?:/|$)`]
+      : []),
     "--output-type",
     "json",
     "--no-ignore-known",

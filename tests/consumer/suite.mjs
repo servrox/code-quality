@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve("suite-project");
 mkdirSync(path.join(root, "src"), { recursive: true });
+mkdirSync(path.join(root, "node_modules/vendor"), { recursive: true });
 const write = (name, contents) => writeFileSync(path.join(root, name), contents);
 const writeJson = (name, value) => write(name, JSON.stringify(value, null, 2) + "\n");
 writeJson("package.json", { name: "packed-suite-example", private: true, type: "module" });
@@ -17,8 +18,7 @@ write("src/main.mjs", `export function summarize(input) {
   return { total, count };
 }
 `);
-writeJson(".oxfmtrc.json", { printWidth: 100 });
-writeJson(".oxlintrc.json", { rules: { "no-debugger": "error" } });
+write("node_modules/vendor/index.js", "const unused={value:1};\n");
 writeJson("knip.json", { entry: "src/main.mjs", project: "src/**/*.mjs" });
 
 const bin = fileURLToPath(new URL("quality/cli.mjs", import.meta.resolve("@servrox/code-quality/package.json")));
@@ -32,4 +32,16 @@ assert.equal(result.status, 0, result.stderr || result.stdout);
 const report = JSON.parse(result.stdout);
 assert.deepEqual(report.gates.map(({ name }) => name), ["lint", "format", "deadcode", "duplicates", "architecture"]);
 assert.equal(report.complete, true);
-console.log("All five checks pass from the packed CLI without Git or a quality config.");
+
+write("src/main.mjs", "console.log( { value: 1 } );\n");
+const unformatted = spawnSync(process.execPath, [bin, "check", "--json", "--", "src/main.mjs"], {
+  cwd: root,
+  encoding: "utf-8",
+  timeout: 20_000,
+});
+assert.ifError(unformatted.error);
+assert.equal(unformatted.status, 1, unformatted.stderr || unformatted.stdout);
+const format = JSON.parse(unformatted.stdout).gates.find(({ name }) => name === "format");
+assert.equal(format.status, "failed", JSON.stringify(format));
+assert.deepEqual(format.findings.map(({ file }) => file), ["src/main.mjs"]);
+console.log("Packed CLI uses default scope and reports formatting findings without a config.");

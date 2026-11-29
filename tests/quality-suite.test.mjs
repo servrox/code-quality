@@ -138,6 +138,21 @@ void test("a missing Dependency Cruiser configuration uses the shared cycle rule
   const result = run("check", "--json");
   assert.equal(result.status, 1);
   assert.match(result.stdout, /no-runtime-cycles/u);
+  write(".dependency-cruiser.cjs", "module.exports = { forbidden: [], options: {} };\n");
+  const configured = run("check", "--json");
+  const report = reportSchema.parse(JSON.parse(configured.stdout));
+  assert.equal(report.gates.find(({ name }) => name === "architecture")?.status, "passed");
+});
+
+void test("the default architecture preset ignores nested generated output", (context) => {
+  const { cwd, run, write } = fixture(context);
+  rmSync(path.join(cwd, "code-quality.config.mjs"));
+  mkdirSync(path.join(cwd, "src/dist"));
+  write("src/dist/one.mjs", 'import "./two.mjs";\n');
+  write("src/dist/two.mjs", 'import "./one.mjs";\n');
+  const result = run("check", "--json");
+  const report = reportSchema.parse(JSON.parse(result.stdout));
+  assert.equal(report.gates.find(({ name }) => name === "architecture")?.status, "passed");
 });
 
 void test("the shared cycle rule resolves aliases from the root tsconfig", (context) => {
@@ -199,11 +214,11 @@ void test("the architecture fallback reports errors in an inherited TypeScript c
 });
 
 void test("an invalid explicit quality configuration fails", (context) => {
-  const { run, write } = fixture(context);
-  write("code-quality.config.mjs", 'export default { roots: ["src"] };\n');
+  const { run, configure } = fixture(context);
+  configure({ lint: {} });
   const result = run("check", "--json");
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /"path":\s*\[\s*"lint"/u);
+  assert.match(result.stderr, /"path":\s*\[\s*"lint",\s*"config"/u);
 });
 
 void test("a non-matching named area explicitly fails", (context) => {
