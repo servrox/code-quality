@@ -26,7 +26,7 @@ const operands = (files) => files.map((file) => `./${file}`);
 
 /** @param {LintGate | FormatGate} gate - Consumer Oxc settings. */
 const oxcArgs = (gate) => {
-  const args = ["--config", gate.config];
+  const args = gate.config === undefined ? [] : ["--config", gate.config];
 
   if (gate.ignorePath !== undefined) {
     args.push("--ignore-path", gate.ignorePath);

@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve("suite-project");
 mkdirSync(path.join(root, "src"), { recursive: true });
 const write = (name, contents) => writeFileSync(path.join(root, name), contents);
-write("package.json", JSON.stringify({ name: "packed-suite-example", type: "module", private: true }));
+const writeJson = (name, value) => write(name, JSON.stringify(value, null, 2) + "\n");
+writeJson("package.json", { name: "packed-suite-example", private: true, type: "module" });
 write("src/main.mjs", `export function summarize(input) {
   const numbers = input.filter((item) => Number.isFinite(item));
   const total = numbers.reduce((sum, item) => sum + item, 0);
@@ -16,19 +17,9 @@ write("src/main.mjs", `export function summarize(input) {
   return { total, count };
 }
 `);
-write("format.json", '{"printWidth":100}');
-write("lint.json", '{"rules":{"no-debugger":"error"}}');
-write("knip.json", '{"entry":"src/main.mjs","project":"src/**/*.mjs"}');
-write("depcruise.cjs", "module.exports = { forbidden: [], options: {} };\n");
-write("code-quality.config.mjs", `export default {
-  roots: ["src"],
-  lint: { config: "lint.json" },
-  format: { config: "format.json" },
-  deadcode: { config: "knip.json" },
-  duplicates: {},
-  architecture: { config: "depcruise.cjs" },
-};
-`);
+writeJson(".oxfmtrc.json", { printWidth: 100 });
+writeJson(".oxlintrc.json", { rules: { "no-debugger": "error" } });
+writeJson("knip.json", { entry: "src/main.mjs", project: "src/**/*.mjs" });
 
 const bin = fileURLToPath(new URL("quality/cli.mjs", import.meta.resolve("@servrox/code-quality/package.json")));
 const result = spawnSync(process.execPath, [bin, "check", "--json"], {
@@ -41,4 +32,4 @@ assert.equal(result.status, 0, result.stderr || result.stdout);
 const report = JSON.parse(result.stdout);
 assert.deepEqual(report.gates.map(({ name }) => name), ["lint", "format", "deadcode", "duplicates", "architecture"]);
 assert.equal(report.complete, true);
-console.log("All five checks pass from the packed CLI in a Git-free consumer.");
+console.log("All five checks pass from the packed CLI without Git or a quality config.");

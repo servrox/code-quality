@@ -83,6 +83,41 @@ void test("the complete suite runs all five tools in a source checkout without G
   assert.equal(report.complete, true);
 });
 
+void test("setup can run the full suite without a quality configuration", (context) => {
+  const { cwd, run, write } = fixture(context);
+  rmSync(path.join(cwd, "code-quality.config.mjs"));
+  write(".oxlintrc.json", '{"rules":{"no-debugger":"error"}}');
+  write(".oxfmtrc.json", '{"printWidth":100}');
+  write(".dependency-cruiser.cjs", "module.exports = { forbidden: [], options: {} };\n");
+  assert.equal(run("setup", "--apply").status, 0);
+  const result = run("check", "--json");
+  assert.equal(result.stderr, "");
+  const report = reportSchema.parse(JSON.parse(result.stdout));
+  assert.deepEqual(
+    report.gates.map(({ name }) => name),
+    ["lint", "format", "deadcode", "duplicates", "architecture"]
+  );
+  assert.ok(report.gates.every(({ status }) => status === "passed" || status === "failed"));
+});
+
+void test("a missing Dependency Cruiser configuration uses the shared cycle rule", (context) => {
+  const { cwd, run, write } = fixture(context);
+  rmSync(path.join(cwd, "code-quality.config.mjs"));
+  write("src/index.mjs", 'import "./other.mjs";\n');
+  write("src/other.mjs", 'import "./index.mjs";\n');
+  const result = run("check", "--json");
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /no-runtime-cycles/u);
+});
+
+void test("an invalid explicit quality configuration fails", (context) => {
+  const { run, write } = fixture(context);
+  write("code-quality.config.mjs", 'export default { roots: ["src"] };\n');
+  const result = run("check", "--json");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /"path":\s*\[\s*"lint"/u);
+});
+
 void test("a non-matching named area explicitly fails", (context) => {
   const { run, configure } = fixture(context);
   configure({ scopes: { missing: ["src/not-present.mjs"] } });

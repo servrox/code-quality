@@ -19,11 +19,17 @@ pnpm install
 
 Use the package runner for your repository, such as `npm exec --package=@servrox/code-quality@latest -- code-quality setup` or `yarn dlx -p @servrox/code-quality@latest code-quality setup`. Run the command from the repository root. Setup and repair preview changes by default. Apply after reviewing any occupied script names and incompatible tool declarations.
 
+Setup and repair edit `package.json`. If setup reports an occupied script, review its manifest entry even if the referenced file was deleted. If a tool version conflicts, review the version required by the chosen release before changing the pin.
+
+If `pnpm dlx` reports multiple binaries, check which release it resolved. Releases before 0.3.0 did not include the setup command. Use `pnpm dlx --package=@servrox/code-quality@0.3.0 code-quality setup` to select the release and executable explicitly.
+
 Keep `"@servrox/code-quality": "latest"` in root devDependencies and commit the concrete resolution in the existing lockfile. At update time refresh the package's lockfile resolution with your package manager and verify the selected version against the registry's stable release. Some release-age policies resolve an older version. Report the blocked version and keep the qualified lockfile when that happens. Use frozen installs for CI and normal verification. The runner uses the installed tools and does not consult the registry.
 
 ### Configure the full suite
 
-Set maintained roots and the native configuration paths in `code-quality.config.mjs`.
+Without `code-quality.config.mjs`, the suite uses the repository root as its source scope. Oxlint, Oxfmt, and Knip use native config discovery. Dependency Cruiser uses its conventional root config or the shared cycle rule, and jscpd uses the shared duplicate policy.
+
+Create `code-quality.config.mjs` to set maintained roots, point to custom tool configs or define scopes, baselines and extensions. The suite validates the file when present.
 
 ```js
 export default {

@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { z } from "zod";
 
@@ -10,12 +11,16 @@ import { duplicateBaseline } from "./duplicate-baseline.mjs";
 import { coverageSchema, verifyArchitectureCoverage } from "./graph-coverage.mjs";
 import { readJson, runTool, toolError } from "./process.mjs";
 
-/** @typedef {{ config: string }} GraphConfig */
+/** @typedef {{ config?: string }} GraphConfig */
 /** @typedef {{ ignore: string[], threshold?: number }} DuplicateConfig */
 /** @typedef {{ files: string[], baseline?: string }} DuplicateSelection */
 /** @typedef {DuplicateSelection & { capture?: boolean }} DuplicateScan */
 
 const reporter = import.meta.filename;
+
+const architecturePreset = fileURLToPath(
+  new URL("../dependency-cruiser/core.cjs", import.meta.url)
+);
 
 const checkedFiles = z.object({
   processed: z.number().int().positive("Knip processed no source files."),
@@ -69,8 +74,7 @@ export const deadcode = (root, entry, gate) => {
     const issues = path.join(directory, "issues.json");
 
     const result = runTool(root, "knip", entry, [
-      "--config",
-      gate.config,
+      ...(gate.config === undefined ? [] : ["--config", gate.config]),
       "--reporter",
       "json",
       "--output-file",
@@ -109,7 +113,7 @@ const normalizeViolation = ({ from, to, rule, cycle }) => ({
 export const architecture = (root, entry, gate, files) => {
   const result = runTool(root, "dependency-cruiser", entry, [
     "--config",
-    gate.config,
+    gate.config ?? architecturePreset,
     "--output-type",
     "json",
     "--no-ignore-known",
