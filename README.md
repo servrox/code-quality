@@ -29,6 +29,8 @@ Keep `"@servrox/code-quality": "latest"` in root devDependencies and commit the 
 
 Without `code-quality.config.mjs`, the suite uses the repository root as its source scope. Oxlint, Oxfmt, and Knip use native config discovery. Dependency Cruiser uses its conventional root config or the shared cycle rule, and jscpd uses the shared duplicate policy.
 
+The shared cycle fallback also reads a root `tsconfig.json`, when present, so TypeScript path aliases and import emit settings apply to the graph. For custom TypeScript config paths or workspace-specific settings, provide a native Dependency Cruiser config. Its settings take precedence over the fallback.
+
 Create `code-quality.config.mjs` to set maintained roots, point to custom tool configs or define scopes, baselines and extensions. The suite validates the file when present.
 
 ```js

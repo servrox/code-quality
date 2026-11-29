@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import duplicatePreset from "../jscpd/core.json" with { type: "json" };
 import { normalizeKnip } from "../src/baseline.mjs";
+import { verifyPath } from "./config.mjs";
 import { duplicateBaseline } from "./duplicate-baseline.mjs";
 import { coverageSchema, verifyArchitectureCoverage } from "./graph-coverage.mjs";
 import { readJson, runTool, toolError } from "./process.mjs";
@@ -101,19 +102,25 @@ export const deadcode = (root, entry, gate) => {
   }
 };
 
-/** @param {z.infer<typeof violation>} finding - A validated graph violation. */
-const normalizeViolation = ({ from, to, rule, cycle }) => ({
-  file: from,
-  rule: rule.name,
-  message: [to, ...(cycle ?? [])].join(" → "),
-  value: 1,
-});
+/** @param {string} root - Repository directory. @param {GraphConfig} gate - Consumer architecture settings. */
+const architectureArgs = (root, gate) => {
+  const args = ["--config", gate.config ?? architecturePreset];
+  const tsConfig = "tsconfig.json";
+
+  if (
+    gate.config === undefined &&
+    lstatSync(path.join(root, tsConfig), { throwIfNoEntry: false }) !== undefined
+  ) {
+    args.push("--ts-config", verifyPath(root, tsConfig, "architecture TypeScript configuration"));
+  }
+
+  return args;
+};
 
 /** @param {string} root @param {string} entry @param {GraphConfig} gate @param {string[]} files */
 export const architecture = (root, entry, gate, files) => {
   const result = runTool(root, "dependency-cruiser", entry, [
-    "--config",
-    gate.config ?? architecturePreset,
+    ...architectureArgs(root, gate),
     "--output-type",
     "json",
     "--no-ignore-known",
@@ -121,6 +128,10 @@ export const architecture = (root, entry, gate, files) => {
     "--",
     ...files.map((file) => `./${file}`),
   ]);
+
+  if (result.status !== 0 && result.stdout.trim() === "") {
+    throw toolError("Dependency Cruiser", result);
+  }
 
   const { summary } = architectureReport.parse(JSON.parse(z.string().parse(result.stdout)));
 
@@ -132,7 +143,12 @@ export const architecture = (root, entry, gate, files) => {
 
   const findings = summary.violations
     .filter(({ rule }) => rule.severity !== "ignore")
-    .map(normalizeViolation);
+    .map(({ from, to, rule, cycle }) => ({
+      file: from,
+      rule: rule.name,
+      message: [to, ...(cycle ?? [])].join(" → "),
+      value: 1,
+    }));
 
   if (summary.advisedExitCode !== 0 && findings.length === 0) {
     throw toolError("Dependency Cruiser", result);

@@ -21,6 +21,9 @@ const lintReport = z.object({
   number_of_files: z.number().int().nonnegative(),
 });
 
+const noFormatConfigMessage =
+  "No config found, using defaults. Please add a config file or try `oxfmt --init` if needed.";
+
 /** @param {string[]} files - Paths relative to the repository. */
 const operands = (files) => files.map((file) => `./${file}`);
 
@@ -126,8 +129,10 @@ export const format = (root, entry, gate, selection) => {
   const result = runTool(root, "oxfmt", entry, formatArgs(gate, selection));
   const checked = formatCount(result, selection.partial === true);
   const paths = [...result.stdout.matchAll(/^(?<file>.+) \(\d+(?:\.\d+)?ms\)$/gmu)];
+  const stderr = result.stderr.trim();
+  const hasError = stderr !== "" && (gate.config !== undefined || stderr !== noFormatConfigMessage);
 
-  if (result.status !== 0 && (paths.length === 0 || result.stderr.trim() !== "")) {
+  if (result.status !== 0 && (paths.length === 0 || hasError)) {
     throw toolError("Oxfmt", result);
   }
 

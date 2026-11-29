@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -27,7 +27,13 @@ const reportSchema = z.object({
   complete: z.boolean(),
   ok: z.boolean(),
   gates: z.array(
-    z.object({ name: z.string(), status: z.string(), regressions: z.array(z.unknown()).optional() })
+    z.object({
+      name: z.string(),
+      status: z.string(),
+      error: z.string().optional(),
+      findings: z.array(z.object({ rule: z.string() })).optional(),
+      regressions: z.array(z.unknown()).optional(),
+    })
   ),
 });
 
@@ -71,6 +77,30 @@ const fixture = (context) => {
   return { cwd, write, configure, run };
 };
 
+/** @param {import("node:test").TestContext} context - Fixture cleanup context. */
+const typeScriptFixture = (context) => {
+  const consumer = fixture(context);
+  rmSync(path.join(consumer.cwd, "code-quality.config.mjs"));
+  consumer.write("knip.json", '{"entry":"src/*","project":"src/*"}\n');
+
+  return consumer;
+};
+
+/** @param {ReturnType<typeof fixture>["write"]} write - Fixture writer. */
+const writeAliasCycle = (write) => {
+  write("src/a.ts", 'import { b } from "@/b";\n\nexport const a = () => b();\n');
+  write("src/b.ts", 'import { a } from "@/a";\n\nexport const b = () => a();\n');
+};
+
+/** @param {ReturnType<typeof fixture>["run"]} run - Quality CLI. */
+const architectureGate = (run) => {
+  const result = run("check", "--json");
+  assert.equal(result.stderr, "");
+  const report = reportSchema.parse(JSON.parse(result.stdout));
+
+  return report.gates.find(({ name }) => name === "architecture");
+};
+
 void test("the complete suite runs all five tools in a source checkout without Git", (context) => {
   const { run } = fixture(context);
   const result = run("check", "--json");
@@ -108,6 +138,64 @@ void test("a missing Dependency Cruiser configuration uses the shared cycle rule
   const result = run("check", "--json");
   assert.equal(result.status, 1);
   assert.match(result.stdout, /no-runtime-cycles/u);
+});
+
+void test("the shared cycle rule resolves aliases from the root tsconfig", (context) => {
+  const { run, write } = typeScriptFixture(context);
+  writeAliasCycle(write);
+  write("tsconfig.json", '{"compilerOptions":{"paths":{"@/*":["./src/*"]}}}\n');
+
+  const gate = architectureGate(run);
+  assert.equal(gate?.status, "failed");
+  assert.equal(gate.findings?.[0]?.rule, "no-runtime-cycles");
+});
+
+void test("the shared cycle rule preserves value imports with verbatimModuleSyntax", (context) => {
+  const { run, write } = typeScriptFixture(context);
+  write("src/a.ts", 'import { b } from "./b.ts";\n\nexport const a = 1;\n');
+  write("src/b.ts", 'import { a } from "./a.ts";\n\nexport const b = 2;\n');
+  write("tsconfig.json", '{"compilerOptions":{"verbatimModuleSyntax":true}}\n');
+
+  const gate = architectureGate(run);
+  assert.equal(gate?.status, "failed");
+  assert.equal(gate.findings?.[0]?.rule, "no-runtime-cycles");
+});
+
+void test("a native Dependency Cruiser config keeps its configured TypeScript project", (context) => {
+  const { run, write } = typeScriptFixture(context);
+  writeAliasCycle(write);
+  write("tsconfig.json", "{}\n");
+  write("tsconfig.architecture.json", '{"compilerOptions":{"paths":{"@/*":["./src/*"]}}}\n');
+  write(
+    ".dependency-cruiser.cjs",
+    `module.exports = {
+  forbidden: [{ name: "native-cycle", severity: "error", from: {}, to: { circular: true } }],
+  options: { tsConfig: { fileName: "tsconfig.architecture.json" } },
+};\n`
+  );
+
+  const gate = architectureGate(run);
+  assert.equal(gate?.status, "failed");
+  assert.equal(gate.findings?.[0]?.rule, "native-cycle");
+});
+
+void test("the architecture fallback rejects a symlinked root tsconfig", (context) => {
+  const { cwd, run, write } = typeScriptFixture(context);
+  write("tsconfig.real.json", "{}\n");
+  symlinkSync("tsconfig.real.json", path.join(cwd, "tsconfig.json"));
+
+  const gate = architectureGate(run);
+  assert.equal(gate?.status, "blocked");
+  assert.match(gate.error ?? "", /Missing or invalid architecture TypeScript configuration/u);
+});
+
+void test("the architecture fallback reports errors in an inherited TypeScript config", (context) => {
+  const { run, write } = typeScriptFixture(context);
+  write("tsconfig.json", '{"extends":"./missing-tsconfig.json"}\n');
+
+  const gate = architectureGate(run);
+  assert.equal(gate?.status, "blocked");
+  assert.match(gate.error ?? "", /TS5083.*missing-tsconfig\.json/u);
 });
 
 void test("an invalid explicit quality configuration fails", (context) => {
