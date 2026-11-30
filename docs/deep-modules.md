@@ -79,6 +79,8 @@ Point `architecture.config` in `code-quality.config.mjs` to this file and includ
 
 This factory retains runtime-only graph semantics: erased type-only imports are excluded before cycle detection and are not checked by the new runtime boundaries. Projects that also protect type dependencies need a separate type-inclusive boundary analysis through a mandatory extension. Keep that analysis separate from runtime-cycle detection. Unresolved imports, undeclared runtime dependencies and quality-tooling imports retain their existing checks.
 
+When a separate source-boundary analysis owns module privacy, use `createRuntimeConfig({ baseDir })` for runtime safety and declare the modules only in that source analysis. The runtime factory's `modules` option is an alternative for projects that deliberately limit privacy checks to runtime dependencies. Do not duplicate module declarations across both graphs by default.
+
 ### Intentional public entrypoints
 
 A stable module or package entrypoint can intentionally forward an internal implementation while keeping its path private. For that specific file, permit forwarding in the consumer's Oxlint config:
@@ -87,13 +89,15 @@ A stable module or package entrypoint can intentionally forward an internal impl
 {
   files: ["src/orders/index.ts"],
   rules: {
+    "oxc/no-barrel-file": "off",
+    "unicorn-js/no-useless-re-export": "off",
     "modularity/no-reexports": "off",
     "modularity/no-pass-through-exports": "off",
   },
 }
 ```
 
-Keep the other limits active. If an intentional package entrypoint needs a wider export budget, use the existing `functionRestrictions` recipe separately. Do not exempt every `index.ts` or turn off module checks project-wide. The declared public entrypoint takes precedence over advice to import an implementation directly: outside callers must stay on the permitted interface.
+The first two entries cover the re-export restrictions from Core and Strict; the last two cover Modularity. Keep the other limits active. If an intentional package entrypoint needs a wider export budget, use the existing `functionRestrictions` recipe separately. Do not exempt every `index.ts` or turn off module checks project-wide. The declared public entrypoint takes precedence over advice to import an implementation directly: outside callers must stay on the permitted interface.
 
 ## What the rest of the suite already enforces
 

@@ -82,6 +82,44 @@ void test("explicitly public namespaces retain all three interface checks", () =
   }
 });
 
+void test("merged namespaces retain each public implementation through local exports", () => {
+  for (const exported of [
+    "export { Public };",
+    "export default Public;",
+    "const alias = Public; export { alias };",
+  ]) {
+    const source = `import { persist } from './storage';
+      namespace Public { export const save = (x) => persist(x); }
+      namespace Public {
+        export const select = (draft: boolean) => draft ? preview() : commit();
+        export class Api { ${members} }
+        namespace Internal { ${namespaceMembers} }
+      }
+      ${exported}`;
+    const actual = findings(source);
+    assert.equal(actual.length, 3, source);
+    assert.deepEqual(new Set(actual.map(({ rule }) => rule)), interfaceRules);
+  }
+});
+
+void test("namespace merges do not hide callable and class implementations", () => {
+  for (const [declaration, expected] of [
+    ["function Api(x) { return persist(x); }", "no-pass-through-exports"],
+    [
+      "function Api(draft: boolean) { return draft ? preview() : commit(); }",
+      "no-boolean-selector",
+    ],
+    [`class Api { ${members} }`, "max-public-methods"],
+  ]) {
+    const source = `import { persist } from './storage'; ${declaration}
+      namespace Api { export const version = 1; }
+      export { Api }; export default Api;`;
+    const actual = findings(source);
+    assert.equal(actual.length, 1, source);
+    assert.equal(actual[0].rule, `modularity(${expected})`);
+  }
+});
+
 void test("direct destructured exports do not expose unrelated initializer properties", () => {
   const object = `{
     version: 1,

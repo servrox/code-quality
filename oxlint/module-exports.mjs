@@ -61,26 +61,27 @@ export const resolveLocalValue = (expression, source, seen = new Set()) => {
     return node;
   }
 
-  const definition = singleDefinition(node, source);
-  const value = definition ? definitionValue(definition) : null;
+  const definitions = localDefinitions(node, source);
+  const definition = definitions.find((item) => item.type !== "TSModuleName") ?? definitions[0];
+  const value = definition === undefined ? null : definitionValue(definition);
 
   return value ? resolveLocalValue(value, source, new Set(seen).add(node)) : node;
 };
 
 /** @param {Node} node - Identifier reference. @param {SourceCode} source - Lint source. */
-const singleDefinition = (node, source) => {
+const localDefinitions = (node, source) => {
   const reference = source.getScope(node).references.find(({ identifier }) => identifier === node);
   const binding = reference?.resolved;
 
   if (!binding || binding.references.some((item) => item.isWrite() && item.init !== true)) {
-    return null;
+    return [];
   }
 
   const definitions = binding.defs
     .filter(isValueDefinition)
     .filter((item) => definitionValue(item) !== null);
 
-  return definitions.length === 1 ? definitions[0] : null;
+  return definitions.filter((item) => item.type !== "TSModuleName").length <= 1 ? definitions : [];
 };
 
 /** @param {Node} node - Exported container. @returns {Node[]} - Public member values with statically visible implementations. */
@@ -131,13 +132,22 @@ export const visitModuleExports = (context, visit) => {
 
   /** @param {Node | null | undefined} expression - Public value or immutable local alias. */
   const collect = (expression) => {
-    const value = resolveLocalValue(expression, context.sourceCode);
+    const value = unwrapExpression(expression);
 
     if (!value || visited.has(value)) {
       return;
     }
 
     visited.add(value);
+
+    if (value.type === "Identifier") {
+      for (const definition of localDefinitions(value, context.sourceCode)) {
+        collect(definitionValue(definition));
+      }
+
+      return;
+    }
+
     visit(value);
 
     for (const member of memberValues(value)) {
