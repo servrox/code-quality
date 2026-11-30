@@ -46,3 +46,18 @@ export const isStaticModuleSpecifier = (expression) => {
     (node?.type === "TemplateLiteral" && node.expressions.length === 0)
   );
 };
+
+/** @param {Node} name - The particular identifier introduced by a binding pattern. @param {Node} pattern - Declarator's entire binding pattern. */
+export const hasBindingDefault = (name, pattern) => {
+  for (
+    let node = name;
+    node !== undefined && node !== null && node !== pattern;
+    node = node.parent
+  ) {
+    if (node.type === "AssignmentPattern") {
+      return true;
+    }
+  }
+
+  return false;
+};

@@ -118,6 +118,7 @@ export const unclassifiedLintRule = "oxlint(unclassified-diagnostic)";
 /** @param {Finding} finding - Diagnostic to classify for baseline eligibility. */
 const isUncountableSyntax = (finding) =>
   finding.rule === "modularity(no-reexports)" ||
+  finding.rule === "modularity(no-pass-through-exports)" ||
   (finding.rule === "eslint-js(no-restricted-syntax)" &&
     !countableSyntaxMessages.has(finding.message));
 

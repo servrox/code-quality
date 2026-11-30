@@ -1,32 +1,13 @@
-import { isForwarded, isGlobalReference } from "./modularity-bindings.mjs";
-import { unwrapExpression } from "./modularity-expressions.mjs";
+import booleanSelector from "./boolean-selector.mjs";
+import { isForwarded } from "./modularity-bindings.mjs";
+import { isModuleExports } from "./module-exports.mjs";
+import passThroughExports from "./pass-through-exports.mjs";
+import publicMethods from "./public-methods.mjs";
 
 /** @typedef {import("eslint").Rule.RuleModule} RuleModule */
-/** @typedef {import("eslint").Rule.RuleContext["sourceCode"]} SourceCode */
 /** @typedef {import("eslint").Rule.Node} Node */
 
 const message = "Import directly from the module that owns the export.";
-
-/** @param {Node} node - Assignment target. @param {SourceCode} source - Current lint source. */
-const isModuleExports = (node, source) => {
-  const target = unwrapExpression(node);
-
-  if (target?.type !== "MemberExpression") {
-    return false;
-  }
-
-  const property = unwrapExpression(target.property);
-
-  if (!property) {
-    return false;
-  }
-
-  const matches = target.computed
-    ? property.type === "Literal" && property.value === "exports"
-    : property.type === "Identifier" && property.name === "exports";
-
-  return isGlobalReference(unwrapExpression(target.object), "module", source) && matches;
-};
 
 /** @param {Node} node - Candidate CommonJS export object. @param {(node: Node) => void} reportForwarded - Diagnose each forwarded value. */
 const reportObject = (node, reportForwarded) => {
@@ -96,4 +77,12 @@ const noReexports = {
   },
 };
 
-export default { meta: { name: "modularity" }, rules: { "no-reexports": noReexports } };
+export default {
+  meta: { name: "modularity" },
+  rules: {
+    "no-reexports": noReexports,
+    "no-pass-through-exports": passThroughExports,
+    "no-boolean-selector": booleanSelector,
+    "max-public-methods": publicMethods,
+  },
+};

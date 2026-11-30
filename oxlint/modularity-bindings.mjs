@@ -1,4 +1,5 @@
 import {
+  hasBindingDefault,
   isStaticModuleSpecifier,
   ownerExpression,
   unwrapExpression,
@@ -20,7 +21,7 @@ const referenceFor = (node, source) => {
 };
 
 /** @param {Definition} definition - Scope definition. */
-const isValueDefinition = (definition) => {
+export const isValueDefinition = (definition) => {
   if ("isVariableDefinition" in definition && definition.isVariableDefinition !== true) {
     return false;
   }
@@ -69,7 +70,8 @@ const isForwardedDefinition = (definition, source, seen) => {
   return (
     definition.type === "Variable" &&
     definition.parent.kind === "const" &&
-    comesFromRequire(definition.node.init, source)
+    !hasBindingDefault(definition.name, definition.node.id) &&
+    isForwarded(definition.node.init, source, seen)
   );
 };
 

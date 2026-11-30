@@ -205,7 +205,7 @@ Choose the base explicitly for branch or PR comparisons. Checks that need a full
 | --- | --- |
 | `/oxlint/core` | Ultracite core |
 | `/oxlint/strict` | Native complexity/size rules, selected Unicorn and SonarJS |
-| `/oxlint/modularity` | File length and syntax-based function/export budgets |
+| `/oxlint/modularity` | Function/export budgets, public method limits and shallow-interface checks |
 | `/oxlint/anti-slop` | Ultracite's bundled Anti-Slop |
 | `/oxlint/react` | Ultracite React rules |
 | `/oxlint/playwright` | Native Ultracite Playwright compatibility overrides |
@@ -275,6 +275,7 @@ A baseline-backed check defaults to 3% duplicated lines and fails on any new clo
 | Top-level function declarations/bindings                |       8 |
 | Explicit ESM exports                                    |       5 |
 | Properties in an inline CommonJS export object          |       5 |
+| Public callable members per exported class/object       |       5 |
 | Function lines, excluding comments and blank lines      |      50 |
 | Cyclomatic / cognitive complexity                       |  8 / 10 |
 | Block nesting / nested callbacks                        |   3 / 3 |
@@ -288,6 +289,14 @@ The modularity preset requires imports from the module that owns the export. It 
 Value, type, default and namespace ESM exports count. Grouped declarations, specifier lists, destructuring and wildcard exports are marked outside explicit consumer-owned entrypoints. CommonJS supports inline export objects and functions in both `module.exports` and TypeScript `export =` forms; spreads, incremental assignments, indirect values and common mutation helpers are marked. Dot and literal bracket spellings of the configured mutation helpers are checked. Arbitrary runtime mutation is not inferred.
 
 These limits are policy choices. Each project must still review cohesion and intentional public API boundaries.
+
+### Deep-module architecture checks
+
+The Modularity preset also rejects exported pass-through functions and narrow boolean action selectors, and limits the public methods on exported classes and objects. These rules give coding agents immediate feedback on interface design. Meaningful adapters, boolean domain data and private implementations remain valid within the documented scopes.
+
+Use `createRuntimeConfig({ modules: [{ name: "orders", root: "src/orders", entrypoints: ["index.ts"] }] })` to prevent outside runtime imports of that module's internals. Declare the actual module roots in each consumer; the factory retains the existing runtime checks. Erased type-only imports are outside this runtime policy.
+
+See [Deep modules](https://github.com/servrox/code-quality/blob/main/docs/deep-modules.md) for rule examples, intentional public-entrypoint overrides, the existing rules that support this design, and the architectural questions that still need review. The file/function budgets remain unchanged; a smaller file is not evidence of a deeper module.
 
 ## Baseline helpers
 
