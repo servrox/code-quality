@@ -232,3 +232,33 @@ void test("modularity allows local declarations in an index and rejects direct C
   assert.equal(lintFixture("const value = 1; export { value };", "index.ts").length, 0);
   assert.ok(lintFixture('module.exports = require("./value.cjs");', "index.cjs").length > 0);
 });
+
+void test("modularity distinguishes local bindings from imports with the same name", () => {
+  for (const source of [
+    'import { value } from "./value.js"; export namespace N { const value = 1; export const local = value; }',
+    'import Value from "./value.js"; type Value = string; export type { Value };',
+  ]) {
+    assert.equal(lintFixture(source).length, 0, source);
+  }
+});
+
+void test("modularity reports directly forwarded TypeScript and CommonJS bindings", () => {
+  const scenarios = [
+    ['import { value } from "./value.js"; export default value as number;', "source.ts"],
+    ['import value from "./value.js"; export default value!;', "source.ts"],
+    ['import value = require("./value.cjs"); export { value };', "source.ts"],
+    ['export import value = require("./value.cjs");', "source.ts"],
+    ['import * as values from "./value.js"; export const forwarded = values.value;', "source.ts"],
+    ['const { value } = require("./value.cjs"); module.exports = { value };', "source.cjs"],
+    ['module.exports = { value: require("./value.cjs").value };', "source.cjs"],
+  ];
+
+  for (const [source, filename] of scenarios) {
+    assert.ok(
+      lintFixture(source, filename).some(({ rule }) => rule === "modularity(no-reexports)"),
+      source
+    );
+  }
+
+  assert.equal(lintFixture("const value = 1; module.exports = { value };", "source.cjs").length, 0);
+});

@@ -13,6 +13,7 @@ export default {
         "oxlint/react.mjs",
         "oxlint/playwright.mjs",
         "oxlint/anti-slop.mjs",
+        "dependency-cruiser/runtime.cjs",
       ],
       rules: { "modularity/no-reexports": "off" },
     },
