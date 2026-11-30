@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import createBoundaryConfig from "@servrox/code-quality/dependency-cruiser/create-boundary-config";
 import manifest from "@servrox/code-quality/package.json" with { type: "json" };
+import modularity from "@servrox/code-quality/oxlint/modularity";
+import { normalizeLint } from "@servrox/code-quality/baseline";
 
 const root = path.resolve("boundary-project");
 const modules = [
@@ -30,7 +32,29 @@ writeJson("package.json", {
   },
 });
 writeJson("tsconfig.json", { compilerOptions: { verbatimModuleSyntax: true } });
-writeJson("oxlint.json", { categories: { correctness: "off" }, rules: { "no-debugger": "error" } });
+write("oxlint.config.mjs", `import core from "@servrox/code-quality/oxlint/core";
+import strict from "@servrox/code-quality/oxlint/strict";
+import modularity from "@servrox/code-quality/oxlint/modularity";
+import antiSlop from "@servrox/code-quality/oxlint/anti-slop";
+
+const forwardingExceptions = Object.fromEntries(
+  ["modularity/no-reexports", "modularity/no-pass-through-exports"]
+    .filter((name) => Object.hasOwn(modularity.rules, name))
+    .map((name) => [name, "off"])
+);
+
+export default {
+  extends: [core, strict, modularity, antiSlop],
+  overrides: [{
+    files: ["src/orders/api.ts"],
+    rules: {
+      "oxc/no-barrel-file": "off",
+      "unicorn-js/no-useless-re-export": "off",
+      ...forwardingExceptions,
+    },
+  }],
+};
+`);
 writeJson("oxfmt.json", { printWidth: 100 });
 writeJson("knip.json", { entry: "src/checkout/api.ts", project: "src/**/*.ts" });
 write("runtime.cjs", `const createRuntimeConfig = require("@servrox/code-quality/dependency-cruiser/create-runtime-config");
@@ -43,7 +67,7 @@ module.exports = { ...shared, options: { ...shared.options, tsConfig: { fileName
 `);
 write("code-quality.config.mjs", `export default ${JSON.stringify({
   roots: ["src"],
-  lint: { config: "oxlint.json" },
+  lint: { config: "oxlint.config.mjs" },
   format: { config: "oxfmt.json" },
   deadcode: { config: "knip.json" },
   duplicates: {},
@@ -54,21 +78,27 @@ write("src/orders/private.ts", `export const normalize = (value: string): string
   const parts = value.trim().split("-");
   const [prefix, ...suffix] = parts;
   const identifier = suffix.join("-");
+
   if (prefix.length < 2) {
     throw new TypeError("Order prefixes must contain at least two characters.");
   }
+
   const canonical = prefix.toUpperCase();
-  const numeric = Number.parseInt(identifier, 10);
+  const numeric = Number(identifier);
+
   if (Number.isNaN(numeric)) {
     throw new TypeError("Order identifiers must contain a numeric suffix.");
   }
-  return canonical + "-" + numeric.toString().padStart(6, "0");
+
+  return \`\${canonical}-\${numeric.toString().padStart(6, "0")}\`;
 };
+
 export type OrderId = string;
 `);
 write("src/orders/api.ts", `import { normalize } from "./private.ts";
 
 export const placeOrder = (id: string): string => normalize(id);
+
 export type { OrderId } from "./private.ts";
 `);
 mkdirSync(path.join(root, "src/checkout"), { recursive: true });
@@ -80,12 +110,20 @@ assert.ok(config.forbidden.every(({ name }) => name !== "no-runtime-cycles"));
 const cli = fileURLToPath(new URL("quality/cli.mjs", import.meta.resolve("@servrox/code-quality/package.json")));
 const formatter = fileURLToPath(new URL("../bin/oxfmt", import.meta.resolve("oxfmt")));
 const check = (typeEntry) => {
-  write("src/checkout/api.ts", `import type { OrderId as ResultId } from "../orders/api.ts";
-import type { OrderId } from "../orders/${typeEntry}.ts";
+  const typeImports = typeEntry === "api"
+    ? 'import type { OrderId, OrderId as ResultId } from "../orders/api.ts";'
+    : 'import type { OrderId as ResultId } from "../orders/api.ts";\n' +
+      'import type { OrderId } from "../orders/private.ts";';
+  write("src/checkout/api.ts", `${typeImports}
 
 import { placeOrder } from "../orders/api.ts";
 
-export const checkout = (id: OrderId): ResultId => placeOrder(id);
+interface Receipt { id: ResultId; status: "confirmed" }
+
+export const checkout = (id: OrderId): Receipt => ({
+  id: placeOrder(id),
+  status: "confirmed",
+});
 `);
   const formatted = spawnSync(process.execPath, [formatter, "--config", "oxfmt.json", "--write", "src"], {
     cwd: root, encoding: "utf-8", timeout: 15_000,
@@ -113,4 +151,32 @@ assert.match(privateType.boundary.stdout + privateType.boundary.stderr, /no-priv
 const publicType = check("api");
 assert.equal(publicType.result.status, 0, publicType.result.stderr || publicType.result.stdout);
 assert.equal(publicType.boundary.status, "passed", JSON.stringify(publicType.boundary));
-console.log("Packed boundary factory blocks private type imports through the full quality check.");
+
+const forwardingRules = ["no-reexports", "no-pass-through-exports"].filter(
+  (name) => Object.hasOwn(modularity.rules, "modularity/" + name)
+);
+if (forwardingRules.length > 0) {
+  const unapproved = "src/orders/unapproved.ts";
+  write(unapproved, `import { normalize } from "./private.ts";
+
+export const forward = (id: string): string => normalize(id);
+
+export type { OrderId } from "./private.ts";
+`);
+  try {
+    const oxlint = fileURLToPath(new URL("../bin/oxlint", import.meta.resolve("oxlint")));
+    const result = spawnSync(process.execPath,
+      [oxlint, "--config", "oxlint.config.mjs", "--format=json", unapproved],
+      { cwd: root, encoding: "utf-8", timeout: 15_000, maxBuffer: 1024 * 1024 });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1, result.stderr || result.stdout);
+    const findings = normalizeLint(JSON.parse(result.stdout));
+    for (const rule of forwardingRules) {
+      assert.ok(findings.some(({ rule: name }) => name === "modularity(" + rule + ")"), result.stdout);
+    }
+    console.log("Installed deep-module facade exceptions stay exact-file scoped.");
+  } finally {
+    rmSync(path.join(root, unapproved));
+  }
+}
+console.log("Packed boundaries and all lint presets allow the public facade and block private type imports.");

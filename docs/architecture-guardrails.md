@@ -71,7 +71,7 @@ The factory rejects malformed options, duplicate names, unknown dependency names
 
 ### Keep package export variants consistent
 
-Dependency Cruiser uses one condition set for a graph, rather than reproducing the separate `import`, `require` and TypeScript resolution modes of every edge. The source graph includes the `types` condition so declaration-only packages resolve. To prevent that view from hiding a private target in a different export variant, the factory checks package manifests at each declared root and its ancestors up to `baseDir`.
+Dependency Cruiser uses one condition set for a graph, rather than reproducing the separate `import`, `require` and TypeScript resolution modes of every edge. The source graph includes the `types` condition so declaration-only packages resolve. To prevent that view from hiding a private target in a different export variant, the factory checks package manifests at each declared root, its nested packages, and its ancestors up to `baseDir`. Installed dependencies in `node_modules` and Git metadata are excluded from nested-package discovery.
 
 For a package entrypoint touching a declared module, every conditional or fallback target must belong to that same module and be listed in its `entrypoints`. For example, if a package exports `api.mjs`, `api.cjs` and `api.d.ts` for different conditions, declare all three as public. Publishing `private.cjs` through the `require` condition while declaring only `api.mjs` fails configuration, even if the analyzer would select the ESM target. Similarly, runtime and declaration variants cannot belong to different declared modules or move outside the declared module. For workspace packages, declare a root containing all published variants.
 
@@ -115,6 +115,8 @@ Runtime-cycle analysis removes erased TypeScript imports before detecting cycles
 
 Run both checks. Do not replace the runtime configuration with the boundary configuration or combine both rule lists into one graph. Preserve the factories' traversal settings; `doNotFollow` keeps dependency edges while avoiding traversal into dependencies. An `exclude` or `includeOnly` that removes relevant callers or targets can create a coverage gap.
 
+The preferred setup is `createRuntimeConfig({ baseDir })` for runtime safety and `createBoundaryConfig({ baseDir, modules })` for source privacy and dependency direction. Declare module ownership once in the boundary configuration. If the installed runtime factory also accepts `modules`, that is a deliberate runtime-only alternative; it does not replace source privacy. Its declarations use `root` rather than `path`, require at least one entrypoint, and do not provide `dependsOn` or cross-variant package validation. Copying one factory's declarations into the other is not supported.
+
 ## Stable exported contracts
 
 ```ts
@@ -126,7 +128,7 @@ type Total = { amount: number };
 export const total = (amount: number): Total => ({ amount });
 ```
 
-The rule is scoped to `.ts`, `.tsx`, `.mts` and `.cts`, so it does not require TypeScript syntax in JavaScript. Typed function variables and contextually typed implementations remain supported by the native rule, as do its allowances for const-asserted arrow results and higher-order functions returning typed functions. Explicit `any` arguments are rejected. Raw `module.exports` assignments and APIs produced indirectly by factories are outside the native export-contract check; keep their declarations and consumer type tests explicit. Use the Core preset as well to retain the broader `no-explicit-any` and type-safety policy. Existing exported functions may require annotations during adoption; an annotation documents a contract, but it does not prove that the contract is well designed.
+The rule is scoped to `.ts`, `.tsx`, `.mts` and `.cts`, so it does not require TypeScript syntax in JavaScript. Typed function variables and contextually typed implementations remain supported by the native rule, as do its allowances for const-asserted arrow results and higher-order functions returning typed functions. Explicit `any` arguments are rejected. Private inference means helpers that are not exported from their source file: an export from `orders/internal.ts` still needs its contract even when the graph hides that file from outside the domain module. Raw `module.exports` assignments and APIs produced indirectly by factories are outside the native export-contract check; keep their declarations and consumer type tests explicit. Use the Core preset as well to retain the broader `no-explicit-any` and type-safety policy. Existing exported functions may require annotations during adoption; an annotation documents a contract, but it does not prove that the contract is well designed.
 
 ## Traceable imports and deliberate adapters
 
@@ -144,23 +146,22 @@ Intentional plugin loaders or configuration adapters can use an exact-file or si
 
 A small public interface can be an implementation file or a deliberate facade. The boundary factory does not require barrels, reexports or extra pass-through wrappers. Public package entrypoints should also match the package's declared `exports`.
 
-If an intentional facade needs reexports or more than the ordinary export budget, add an **exact-file** lint override for the public entrypoint and retain its function restrictions:
+If an intentional facade needs reexports, add an **exact-file** lint override for the public entrypoint:
 
 ```ts
-import { functionRestrictions } from "@servrox/code-quality/oxlint/modularity";
-
 // Add this override to the existing Oxlint configuration.
 const entrypointOverride = {
   files: ["src/orders/api.ts"],
   rules: {
     "oxc/no-barrel-file": "off",
     "unicorn-js/no-useless-re-export": "off",
-    "eslint-js/no-restricted-syntax": ["error", ...functionRestrictions],
   },
 };
 ```
 
-When the installed Modularity preset also enables `modularity/no-reexports`, scope its exception to that same exact file. Do not add an unknown plugin rule to versions that do not provide it. Avoid broad `**/index.ts` exceptions: naming a file `index.ts` does not establish a public interface. The graph continues to reject private imports even where a deliberate entrypoint has a lint exception.
+When the installed Modularity preset also provides the deep-module rules, add both `"modularity/no-reexports": "off"` and `"modularity/no-pass-through-exports": "off"` to that same exact-file override. The second exception permits an intentional stable forwarding function; the first permits a forwarded binding. Do not add unknown plugin rules to versions that do not provide them.
+
+Keep the ordinary function, export and public-method budgets. If a specific package entrypoint needs more exports, separately use `functionRestrictions` from `@servrox/code-quality/oxlint/modularity` as that file's `eslint-js/no-restricted-syntax` options to retain its function restrictions. Avoid broad `**/index.ts` exceptions: naming a file `index.ts` does not establish a public interface. The graph continues to reject private imports even where a deliberate entrypoint has a lint exception.
 
 ## What still needs architecture review
 

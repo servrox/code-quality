@@ -28,6 +28,36 @@ void test("the native check rejects a private require variant even when import r
   assert.match(result.output, /private\.cjs.*entrypoints/u);
 });
 
+void test("nested workspace packages validate every export variant against their enclosing module", () => {
+  for (const directory of ["package", ".package"]) {
+    const nestedFiles = {
+      [`src/account/${directory}/allowed.js`]: files["src/account/allowed.js"],
+      [`src/account/${directory}/private.cjs`]: files["src/account/private.cjs"],
+      "src/account/types.d.ts": files["src/account/types.d.ts"],
+      [`src/account/${directory}/package.json`]: JSON.stringify({
+        name: "account",
+        exports: { import: "./allowed.js", require: "./private.cjs" },
+      }),
+      "src/main.cjs": 'const account = require("account"); console.log(account);',
+    };
+    const nestedLinks = { "node_modules/account": `src/account/${directory}` };
+    const privateVariant = cruiseBoundaries(
+      nestedFiles,
+      [{ ...account, entrypoints: [`${directory}/allowed.js`] }],
+      { links: nestedLinks }
+    );
+    assert.equal(privateVariant.status, 1, privateVariant.output);
+    assert.match(privateVariant.output, /private\.cjs.*entrypoints/u);
+
+    const publicVariants = cruiseBoundaries(
+      nestedFiles,
+      [{ ...account, entrypoints: [`${directory}/allowed.js`, `${directory}/private.cjs`] }],
+      { links: nestedLinks }
+    );
+    assert.equal(publicVariants.status, 0, publicVariants.output);
+  }
+});
+
 void test("the native check rejects a private runtime target hidden by a public type condition", () => {
   const result = cruiseBoundaries(
     {

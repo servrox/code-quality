@@ -46,6 +46,30 @@ void test("conditional package exports cannot hide an undeclared require target"
   );
 });
 
+void test("nested package discovery stays out of dependencies, Git data and linked directories", () => {
+  withPackages(
+    {
+      "packages/account/package.json": JSON.stringify({ exports: "./allowed.js" }),
+      "packages/account/node_modules/dependency/package.json": JSON.stringify({
+        exports: "./private.js",
+      }),
+      "packages/account/.git/package.json": "invalid Git data",
+      "outside/package.json": "invalid unprotected package",
+    },
+    [account],
+    (settings) => {
+      symlinkSync(
+        path.join(settings.baseDir, "outside"),
+        path.join(settings.baseDir, account.path, "linked"),
+        "junction"
+      );
+      assert.doesNotThrow(() => {
+        validateBoundaryPackageExports(settings);
+      });
+    }
+  );
+});
+
 void test("conditional variants must share an owner even when the alternate target is public", () => {
   for (const alternate of ["./unprotected.js", "./packages/orders/index.js"]) {
     withPackages(

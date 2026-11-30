@@ -3,6 +3,8 @@ const path = require("node:path");
 
 const { z } = require("zod");
 
+const boundaryPackageDirectories = require("./boundary-package-directories.cjs");
+
 /** @typedef {{ name: string; path: string; entrypoints: string[] }} BoundaryModule */
 /** @typedef {{ name: string; root: string; entrypoints: Set<string> }} Boundary */
 /** @typedef {{ name: string; targets: string[]; legacy: boolean }} ExportGroup */
@@ -185,24 +187,16 @@ module.exports = function validateBoundaryPackageExports({ baseDir, modules }) {
     ),
   }));
 
-  const visited = new Set();
+  const directories = boundaryPackageDirectories(
+    baseDir,
+    boundaries.map(({ root }) => root)
+  );
 
-  for (const boundary of boundaries) {
-    let directory = boundary.root;
+  for (const directory of directories) {
+    const manifest = readPackage(directory);
 
-    while (!visited.has(directory)) {
-      visited.add(directory);
-      const manifest = readPackage(directory);
-
-      for (const group of exportGroups(manifest ?? {})) {
-        validateGroup(group, directory, boundaries);
-      }
-
-      if (directory === baseDir) {
-        break;
-      }
-
-      directory = path.dirname(directory);
+    for (const group of exportGroups(manifest ?? {})) {
+      validateGroup(group, directory, boundaries);
     }
   }
 };
