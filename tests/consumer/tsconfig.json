@@ -12,6 +12,7 @@
     ]
   },
   "include": [
-    "types.ts"
+    "types.ts",
+    "types.cts"
   ]
 }

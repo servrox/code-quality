@@ -68,6 +68,10 @@
       "types": "./dependency-cruiser/create-runtime-config.d.cts",
       "default": "./dependency-cruiser/create-runtime-config.cjs"
     },
+    "./dependency-cruiser/create-boundary-config": {
+      "types": "./dependency-cruiser/create-boundary-config.d.cts",
+      "default": "./dependency-cruiser/create-boundary-config.cjs"
+    },
     "./baseline": {
       "types": "./src/baseline.d.mts",
       "default": "./src/baseline.mjs"

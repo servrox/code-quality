@@ -1,11 +1,13 @@
 import { fileURLToPath } from "node:url";
 
 export default {
+  plugins: ["import", "typescript"],
   jsPlugins: [
     { name: "unicorn-js", specifier: fileURLToPath(import.meta.resolve("eslint-plugin-unicorn")) },
     { name: "sonarjs", specifier: fileURLToPath(import.meta.resolve("eslint-plugin-sonarjs")) },
   ],
   rules: {
+    "import/no-dynamic-require": ["error", { esmodule: true }],
     "unicorn-js/prefer-minimal-ternary": "error",
     "unicorn-js/consistent-conditional-object-spread": ["error", "logical"],
     "unicorn-js/prefer-simplified-conditions": "error",
@@ -22,4 +24,15 @@ export default {
     "max-nested-callbacks": ["error", 3],
     "max-classes-per-file": ["error", 1],
   },
+  overrides: [
+    {
+      files: ["**/*.{ts,tsx,mts,cts}"],
+      rules: {
+        "typescript/explicit-module-boundary-types": [
+          "error",
+          { allowArgumentsExplicitlyTypedAsAny: false },
+        ],
+      },
+    },
+  ],
 };

@@ -45,6 +45,13 @@ for (const count of [8, 9]) {
 const strict = lint("const answer = (value) => { const result = value + 1; return result; };", "strict");
 assert.ok(strict.findings.some((finding) => finding.rule === "sonarjs(prefer-immediate-return)"));
 
+const missingContract = lint("export const double = (value: number) => value * 2;", "strict");
+assert.ok(missingContract.findings.some((finding) => finding.rule === "typescript(explicit-module-boundary-types)"));
+const explicitContract = lint("export const double = (value: number): number => value * 2;", "strict");
+assert.equal(explicitContract.status, 0, JSON.stringify(explicitContract.findings));
+const computedImport = lint("const load = () => import(moduleName);", "strict");
+assert.ok(computedImport.findings.some((finding) => finding.rule === "import(no-dynamic-require)"));
+
 const antiSlop = lint("const options = { ...(enabled ? { flag: true } : {}) };", "anti-slop");
 assert.ok(antiSlop.findings.some((finding) => finding.rule === "anti-slop(no-conditional-empty-object-spread)"));
 
