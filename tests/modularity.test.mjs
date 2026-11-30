@@ -209,3 +209,26 @@ void test(
     assert.equal(lintFixture(source).length, 0);
   }
 );
+
+void test("modularity rejects ESM re-exports and imported bindings", () => {
+  for (const source of [
+    'export { value } from "./value.js";',
+    'export * from "./value.js";',
+    'export * as values from "./value.js";',
+    'export type { Value } from "./value.js";',
+    'import { value as local } from "./value.js"; export { local as value };',
+    'import type { Value } from "./value.js"; export type { Value };',
+    'import value from "./value.js"; export default value;',
+    'import { value } from "./value.js"; export const alias = value;',
+  ]) {
+    assert.ok(
+      lintFixture(source).some(({ rule }) => rule === "modularity(no-reexports)"),
+      source
+    );
+  }
+});
+
+void test("modularity allows local declarations in an index and rejects direct CJS forwarding", () => {
+  assert.equal(lintFixture("const value = 1; export { value };", "index.ts").length, 0);
+  assert.ok(lintFixture('module.exports = require("./value.cjs");', "index.cjs").length > 0);
+});

@@ -6,7 +6,8 @@ import { format, lint } from "./analysis.mjs";
 import { gateNames, verifyPath } from "./config.mjs";
 import { extensionChecks, verifyExtensions } from "./extensions.mjs";
 import { architecture, deadcode, duplicates } from "./graphs.mjs";
-import { installedTool, readJson } from "./process.mjs";
+import { readJson } from "./manifest.mjs";
+import { installedTool } from "./process.mjs";
 
 /** @typedef {import("./config.mjs").Config} Config */
 /** @typedef {import("./targets.mjs").Targets} Targets */

@@ -42,6 +42,10 @@ for (const count of [8, 9]) {
   assert.equal(result.findings.length, count - 8);
 }
 
+const reexport = lint('export { value } from "./value.js";', "modularity");
+assert.equal(reexport.status, 1);
+assert.ok(reexport.findings.some((finding) => finding.rule === "modularity(no-reexports)"));
+
 const strict = lint("const answer = (value) => { const result = value + 1; return result; };", "strict");
 assert.ok(strict.findings.some((finding) => finding.rule === "sonarjs(prefer-immediate-return)"));
 

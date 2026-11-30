@@ -5,12 +5,14 @@ import { stripVTControlCharacters } from "node:util";
 
 import { z } from "zod";
 
-import { normalizeLint } from "../src/baseline.mjs";
+import { normalizeLint, unclassifiedLintRule } from "../src/baseline.mjs";
 import { runTool, toolError } from "./process.mjs";
 
 /** @typedef {import("./config.mjs").Config["lint"]} LintGate */
 /** @typedef {import("./config.mjs").Config["format"]} FormatGate */
 /** @typedef {{ files: string[], partial?: boolean, fix?: boolean }} Selection */
+
+const sourcePosition = z.object({ line: z.number(), column: z.number() });
 
 const lintReport = z.object({
   diagnostics: z.array(
@@ -19,7 +21,11 @@ const lintReport = z.object({
       code: z.string().min(1).optional(),
       message: z.string(),
       labels: z
-        .array(z.object({ span: z.object({ line: z.number(), column: z.number() }) }))
+        .array(
+          z.object({
+            span: z.object({ line: z.number().nullish(), column: z.number().nullish() }).nullish(),
+          })
+        )
         .optional(),
     })
   ),
@@ -92,24 +98,17 @@ export const lint = (root, entry, gate, selection) => {
     return { checked, findings: [] };
   }
 
-  const failures = diagnostics.filter(({ code }) => code === undefined);
-
-  if (failures.length > 0) {
-    const preview = failures
-      .slice(0, 12)
-      .map(({ filename, message }) => `${filename}: ${message}`)
-      .join("\n");
-
-    throw new Error(
-      `Oxlint produced ${failures.length} diagnostics without a rule code. Resolve them before evaluating the lint report.\n${preview}`
-    );
-  }
-
-  const findings = normalizeLint(report).map((finding, index) => ({
-    ...finding,
-    rawMessage: diagnostics[index].message,
-    location: diagnostics[index].labels?.[0]?.span,
+  const classified = diagnostics.map((diagnostic) => ({
+    ...diagnostic,
+    code: diagnostic.code ?? unclassifiedLintRule,
   }));
+
+  const findings = normalizeLint({ ...report, diagnostics: classified }).map((finding, index) => {
+    const diagnostic = diagnostics[index];
+    const location = sourcePosition.safeParse(diagnostic.labels?.[0]?.span).data;
+
+    return { ...finding, rawMessage: diagnostic.message, location };
+  });
 
   return { checked, findings };
 };

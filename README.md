@@ -65,6 +65,8 @@ For additional mandatory checks, put their existing root script names in `extens
 | `quality:fix` | Apply supported fixes and recheck files listed after `--` |
 | `quality:doctor` | Check manifest scripts, tool peers and configured paths |
 
+Oxlint findings without source positions remain visible. File diagnostics without a rule code appear as `oxlint(unclassified-diagnostic)` and always fail the lint gate. Baselines cannot absorb them.
+
 Run the full check in required CI after a frozen install. Valid reports can include failing findings. Use `quality:check` for the blocking exit status.
 
 ### Existing findings
@@ -165,7 +167,7 @@ export default defineConfig({
 });
 ```
 
-Use precise ignore patterns for generated artifacts. For package entrypoints declared in a manifest, an exact-file Oxlint override can retain `functionRestrictions` from `@servrox/code-quality/oxlint/modularity` as the `eslint-js/no-restricted-syntax` options. That keeps the function budget in those entrypoints while permitting their public export surface.
+Use precise ignore patterns for generated artifacts. For package entrypoints declared in a manifest, an exact-file Oxlint override can retain `functionRestrictions` from `@servrox/code-quality/oxlint/modularity` as the `eslint-js/no-restricted-syntax` options. That keeps the function budget in those entrypoints while permitting their public export surface. Set `modularity/no-reexports` to `off` in the same exact-file override when an entrypoint intentionally forwards exports.
 
 ### Set up with a coding agent
 
@@ -280,6 +282,8 @@ A baseline-backed check defaults to 3% duplicated lines and fails on any new clo
 | Classes per file                                        |       1 |
 
 Function counting recognizes declarations with bodies, direct arrow/function bindings, exported declarations, default functions and inline CommonJS export functions, including TypeScript `export =` functions. One direct `as`, `satisfies` or non-null wrapper is supported for bindings and ESM default expressions. Nested callbacks, methods, arbitrary aliases and factory-returned implementations are outside this syntax policy.
+
+The modularity preset requires imports from the module that owns the export. It rejects direct ESM re-exports and local export declarations that merely forward an imported binding. It applies regardless of the file name. CommonJS forwarding assignments remain subject to the explicit export-object rules. Local definitions may be exported. Use a reviewed exact-file override for an intentional public package entrypoint.
 
 Value, type, default and namespace ESM exports count. Grouped declarations, specifier lists, destructuring and wildcard exports are marked outside explicit consumer-owned entrypoints. CommonJS supports inline export objects and functions in both `module.exports` and TypeScript `export =` forms; spreads, incremental assignments, indirect values and common mutation helpers are marked. Dot and literal bracket spellings of the configured mutation helpers are checked. Arbitrary runtime mutation is not inferred.
 

@@ -6,7 +6,7 @@ import { createBaseline, findRegressions } from "../src/baseline.mjs";
 import { localPath, verifyPath } from "./config.mjs";
 import { duplicateBaseline } from "./duplicate-baseline.mjs";
 import { captureDuplicates } from "./graphs.mjs";
-import { readJson } from "./process.mjs";
+import { readJson } from "./manifest.mjs";
 
 /** @typedef {import("./config.mjs").Config} Config */
 /** @typedef {import("../src/baseline.mjs").Finding} Finding */
