@@ -42,9 +42,19 @@ for (const count of [8, 9]) {
   assert.equal(result.findings.length, count - 8);
 }
 
-const reexport = lint('export { value } from "./value.js";', "modularity");
-assert.equal(reexport.status, 1);
-assert.ok(reexport.findings.some((finding) => finding.rule === "modularity(no-reexports)"));
+for (const source of [
+  'export { value } from "./value.js";',
+  'import value from "./value.js"; export default value!;',
+  'const value = require(`./value.cjs`) as unknown; export = { value };',
+]) {
+  const reexport = lint(source, "modularity");
+  assert.equal(reexport.status, 1, source);
+  assert.ok(reexport.findings.some((finding) => finding.rule === "modularity(no-reexports)"), source);
+}
+
+const localAlias = lint('namespace Local { export const value = 1; } import alias = Local.value; export { alias };', "modularity");
+assert.equal(localAlias.status, 0);
+assert.equal(localAlias.findings.length, 0);
 
 const strict = lint("const answer = (value) => { const result = value + 1; return result; };", "strict");
 assert.ok(strict.findings.some((finding) => finding.rule === "sonarjs(prefer-immediate-return)"));

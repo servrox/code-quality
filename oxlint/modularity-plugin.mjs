@@ -1,23 +1,42 @@
-import { isForwarded } from "./modularity-bindings.mjs";
+import { isForwarded, isGlobalReference } from "./modularity-bindings.mjs";
+import { unwrapExpression } from "./modularity-expressions.mjs";
 
 /** @typedef {import("eslint").Rule.RuleModule} RuleModule */
+/** @typedef {import("eslint").Rule.RuleContext["sourceCode"]} SourceCode */
 /** @typedef {import("eslint").Rule.Node} Node */
 
 const message = "Import directly from the module that owns the export.";
 
-/** @param {Node} node - Assignment target. */
-const isModuleExports = (node) => {
-  if (node.type !== "MemberExpression" || node.object.type !== "Identifier") {
+/** @param {Node} node - Assignment target. @param {SourceCode} source - Current lint source. */
+const isModuleExports = (node, source) => {
+  const target = unwrapExpression(node);
+
+  if (target?.type !== "MemberExpression") {
     return false;
   }
 
-  const { property } = node;
+  const property = unwrapExpression(target.property);
 
-  const matches = node.computed
+  if (!property) {
+    return false;
+  }
+
+  const matches = target.computed
     ? property.type === "Literal" && property.value === "exports"
     : property.type === "Identifier" && property.name === "exports";
 
-  return node.object.name === "module" && matches;
+  return isGlobalReference(unwrapExpression(target.object), "module", source) && matches;
+};
+
+/** @param {Node} node - Candidate CommonJS export object. @param {(node: Node) => void} reportForwarded - Diagnose each forwarded value. */
+const reportObject = (node, reportForwarded) => {
+  if (node.type === "ObjectExpression") {
+    for (const property of node.properties) {
+      if (property.type === "Property") {
+        reportForwarded(property.value);
+      }
+    }
+  }
 };
 
 /** @type {RuleModule} */
@@ -58,21 +77,19 @@ const noReexports = {
       ExportDefaultDeclaration(node) {
         reportForwarded(node.declaration);
       },
-      /** @param {Node} node - External TypeScript import equals declaration. */
-      'TSImportEqualsDeclaration[moduleReference.type="TSExternalModuleReference"]'(node) {
+      /** @param {Node & { moduleReference: Node }} node - TypeScript import equals declaration. */
+      TSImportEqualsDeclaration(node) {
         if (node.parent?.type === "ExportNamedDeclaration") {
-          report(node);
+          reportForwarded(node.moduleReference);
         }
       },
+      /** @param {Node & { expression: Node }} node - TypeScript CommonJS export. */
+      TSExportAssignment(node) {
+        reportObject(node.expression, reportForwarded);
+      },
       AssignmentExpression(node) {
-        if (!isModuleExports(node.left) || node.right.type !== "ObjectExpression") {
-          return;
-        }
-
-        for (const property of node.right.properties) {
-          if (property.type === "Property") {
-            reportForwarded(property.value);
-          }
+        if (isModuleExports(node.left, context.sourceCode)) {
+          reportObject(node.right, reportForwarded);
         }
       },
     };

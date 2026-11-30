@@ -262,3 +262,190 @@ void test("modularity reports directly forwarded TypeScript and CommonJS binding
 
   assert.equal(lintFixture("const value = 1; module.exports = { value };", "source.cjs").length, 0);
 });
+
+void test("modularity allows exports properties on locally bound module objects", () => {
+  for (const source of [
+    'function fill(module) { module.exports = { value: require("./value.cjs") }; }',
+    'const module = {}; module["exports"] = { value: require("./value.cjs") };',
+    'import module from "./local.js"; module.exports = { value: require("./value.cjs") };',
+  ]) {
+    assert.equal(lintFixture(source).length, 0, source);
+  }
+
+  assert.equal(
+    lintFixture('const require = (name) => name; module.exports = { value: require("local") };')
+      .length,
+    0
+  );
+});
+
+void test("modularity distinguishes local TypeScript aliases from imported namespace members", () => {
+  for (const source of [
+    "namespace Local { export const value = 1; } import alias = Local.value; export { alias };",
+    "namespace Local { export const value = 1; } import alias = Local; export { alias };",
+    "namespace Local { export const value = 1; } export import alias = Local.value;",
+    "import First = Second; import Second = First; export { First };",
+  ]) {
+    assert.equal(lintFixture(source).length, 0, source);
+  }
+
+  for (const source of [
+    'import * as Owner from "./value.js"; import alias = Owner.value; export { alias };',
+    'import * as Owner from "./value.js"; export import alias = Owner.value;',
+    'import * as Owner from "./value.js"; import Alias = Owner; import value = Alias.value; export { value };',
+  ]) {
+    assert.ok(
+      lintFixture(source).some(({ rule }) => rule === "modularity(no-reexports)"),
+      source
+    );
+  }
+});
+
+void test("modularity rejects forwarded properties in TypeScript CommonJS export objects", () => {
+  for (const source of [
+    'import value = require("./value.cjs"); export = { value };',
+    'const { value } = require("./value.cjs"); export = { value };',
+    'export = { value: require("./value.cjs").value };',
+  ]) {
+    assert.ok(
+      lintFixture(source, "source.cts").some(({ rule }) => rule === "modularity(no-reexports)"),
+      source
+    );
+  }
+
+  assert.equal(lintFixture("const value = 1; export = { value };", "source.cts").length, 0);
+});
+
+void test("modularity unwraps TypeScript expressions in required bindings", () => {
+  for (const expression of [
+    'require("./value.cjs") as unknown',
+    'require("./value.cjs") satisfies unknown',
+    'require("./value.cjs")!',
+    '(require("./value.cjs") as { value: number }).value',
+    '((require("./value.cjs") as { value: number })!).value',
+  ]) {
+    const source = `const value = ${expression}; module.exports = { value };`;
+    assert.ok(
+      lintFixture(source, "source.cts").some(({ rule }) => rule === "modularity(no-reexports)"),
+      source
+    );
+  }
+});
+
+void test("modularity recognizes optional access to imported namespace members", () => {
+  for (const source of [
+    'import * as values from "./value.js"; export const value = values?.value;',
+    'import * as values from "./value.js"; export default values?.value;',
+    'const values = require("./value.cjs")?.values; module.exports = { values };',
+  ]) {
+    assert.ok(
+      lintFixture(source).some(({ rule }) => rule === "modularity(no-reexports)"),
+      source
+    );
+  }
+});
+
+void test("modularity recognizes static template specifiers in require calls", () => {
+  for (const source of [
+    "module.exports = { value: require(`./value.cjs`).value };",
+    "const value = require(`./value.cjs`).value; export { value };",
+  ]) {
+    assert.ok(
+      lintFixture(source).some(({ rule }) => rule === "modularity(no-reexports)"),
+      source
+    );
+  }
+});
+
+void test("type-only declarations do not shadow CommonJS runtime globals", () => {
+  for (const filename of ["source.ts", "source.cts"]) {
+    for (const source of [
+      'type module = {}; module.exports = { value: require("./value.cjs") };',
+      'interface module {} module.exports = { value: require("./value.cjs") };',
+      'type require = {}; const value = require("./value.cjs"); module.exports = { value };',
+      'interface require {} const value = require("./value.cjs"); module.exports = { value };',
+    ]) {
+      assert.ok(
+        lintFixture(source, filename).some(({ rule }) => rule === "modularity(no-reexports)"),
+        `${filename}: ${source}`
+      );
+    }
+  }
+});
+
+void test("modularity unwraps loader callees without mistaking loader members for imports", () => {
+  for (const expression of [
+    '(require as (name: string) => unknown)("./value.cjs")',
+    '(require satisfies (name: string) => unknown)("./value.cjs")',
+    'require!("./value.cjs")',
+  ]) {
+    const source = `const value = ${expression}; module.exports = { value };`;
+    assert.ok(
+      lintFixture(source, "source.cts").some(({ rule }) => rule === "modularity(no-reexports)"),
+      source
+    );
+  }
+
+  for (const source of [
+    'const value = require.resolve("./value.cjs"); module.exports = { value };',
+    'const value = (require.resolve!)("./value.cjs"); module.exports = { value };',
+    'const require = (name: string) => name; const value = require!("local"); module.exports = { value };',
+  ]) {
+    assert.equal(lintFixture(source, "source.cts").length, 0, source);
+  }
+});
+
+void test("type-only imports leave runtime CommonJS globals visible", () => {
+  for (const declaration of [
+    'import type { module } from "./types.js";',
+    'import { type module } from "./types.js";',
+    'import type module from "./types.js";',
+    'import type module = require("./types.cjs");',
+    'import type { require } from "./types.js";',
+    'import { type require } from "./types.js";',
+  ]) {
+    const source = `${declaration} module.exports = { value: require("./value.cjs") };`;
+    assert.ok(
+      lintFixture(source).some(({ rule }) => rule === "modularity(no-reexports)"),
+      source
+    );
+  }
+});
+
+void test("modularity unwraps static CommonJS module specifiers", () => {
+  for (const specifier of [
+    '"./value.cjs" as const',
+    '"./value.cjs" satisfies string',
+    '"./value.cjs"!',
+    "`./value.cjs` as const",
+  ]) {
+    const source = `const value = require(${specifier}); export { value };`;
+    assert.ok(
+      lintFixture(source).some(({ rule }) => rule === "modularity(no-reexports)"),
+      source
+    );
+  }
+});
+
+void test("modularity unwraps CommonJS export targets while preserving their ownership", () => {
+  for (const target of [
+    "(module as any).exports",
+    "module!.exports",
+    '(module as any)["exports"]',
+    'module["exports" as const]',
+    "(module.exports as Record<string, unknown>)",
+  ]) {
+    const source = `import value from "./value.cjs"; ${target} = { value };`;
+    assert.ok(
+      lintFixture(source).some(({ rule }) => rule === "modularity(no-reexports)"),
+      source
+    );
+  }
+
+  for (const source of [
+    'function fill(module) { (module as any).exports = { value: require("./value.cjs") }; }',
+    'import value from "./value.cjs"; (container.module as any).exports = { value };',
+  ]) {
+    assert.equal(lintFixture(source).length, 0, source);
+  }
+});
