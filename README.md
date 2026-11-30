@@ -51,7 +51,7 @@ export default {
 };
 ```
 
-Set Knip's project and entrypoints to the actual workspace layout and import the shared Dependency Cruiser preset in the architecture config before adding local boundaries. Lint, format, duplicates and architecture accept their own `roots`. Lint and format accept `ignorePath`, `disableNestedConfig` and `threads`. Duplicate settings accept extra `ignore` patterns. Configure scope and tool settings without copying the shared presets.
+Set Knip's project and entrypoints to the actual workspace layout and import the shared Dependency Cruiser preset in the architecture config before adding local boundaries. Lint, format, duplicates and architecture accept their own `roots`. Lint and format accept `ignorePath`, `disableNestedConfig` and `threads`. A repository that needs more than one Oxlint config lists them in `lint.passes`. Each pass has its own config, type-aware setting, nested-config switch, roots, ignore path and thread count. Check, fix, report and the lint baseline include every pass. The single object remains the one-pass form. Duplicate settings accept extra `ignore` patterns. Configure scope and tool settings without copying the shared presets.
 
 Use `scopes` to name repo-relative file globs for focused lint and format. Each pattern must select maintained source. Run `pnpm run quality:check --scope consultation` for a configured scope named `consultation`. Set `changedBase: "origin/main"` to use that branch's merge base with HEAD. An explicit `--base REF` compares against that ref.
 
@@ -62,7 +62,7 @@ For additional mandatory checks, put their existing root script names in `extens
 | `quality:check` | All five tools and repo extensions, including source checkouts without Git |
 | `quality:check:changed` | Git-selected files through Oxlint and Oxfmt |
 | `quality:report` | Findings and coverage, including `--json` |
-| `quality:fix` | Apply supported fixes and recheck files listed after `--` |
+| `quality:fix` | Apply supported fixes for explicit files (`-- FILE...`) or one named scope (`--scope NAME`) |
 | `quality:doctor` | Check manifest scripts, tool peers and configured paths |
 
 Run the full check in required CI after a frozen install. Valid reports can include failing findings. Use `quality:check` for the blocking exit status.
@@ -289,7 +289,9 @@ These limits are policy choices. Each project must still review cohesion and int
 
 Use these helpers only for an explicitly approved migration exception.
 
-`normalizeLint` validates Oxlint JSON; `normalizeKnip` validates Knip 6 JSON. `createBaseline` groups findings by file, rule and normalized message. `findRegressions` compares the current values with committed allowances. Uncountable module syntax is reported with an allowance of zero alongside other regressions. Baseline creation rejects that syntax.
+`normalizeLint` validates Oxlint JSON; `normalizeKnip` validates Knip 6 JSON. `normalizeKnipHints` turns Knip configuration hints into findings, so an ignore or workspace pattern that matches nothing fails the dead-code gate. `createBaseline` groups findings by file, rule and normalized message. `findRegressions` compares the current values with committed allowances. Uncountable module syntax is reported with an allowance of zero alongside other regressions. Baseline creation rejects that syntax.
+
+`quality:doctor` reports type-aware lint files that the nearest `tsconfig.json` does not include. A parse error in that file is reported instead of treating every source file as uncovered.
 
 Knip member and catalog identities retain their declared owner, for example `First["Unused"]`; an allowance for one enum, namespace or catalog cannot cover a same-named member in another. Export/type identities use the declaration's name: their reported namespace is a consumer-local import alias, so changing that alias does not change the budget.
 

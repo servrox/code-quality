@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 import duplicatePreset from "../jscpd/core.json" with { type: "json" };
-import { normalizeKnip } from "../src/baseline.mjs";
+import { normalizeKnip, normalizeKnipHints } from "../src/baseline.mjs";
 import { verifyPath } from "./config.mjs";
 import { duplicateBaseline } from "./duplicate-baseline.mjs";
 import { coverageSchema, verifyArchitectureCoverage } from "./graph-coverage.mjs";
@@ -17,7 +17,7 @@ import { readJson, runTool, toolError } from "./process.mjs";
 /** @typedef {{ files: string[], baseline?: string }} DuplicateSelection */
 /** @typedef {DuplicateSelection & { capture?: boolean }} DuplicateScan */
 
-const reporter = import.meta.filename;
+const reporter = fileURLToPath(new URL("knip-reporter.mjs", import.meta.url));
 
 const architecturePreset = fileURLToPath(
   new URL("../dependency-cruiser/core.cjs", import.meta.url)
@@ -31,6 +31,16 @@ const defaultArchitectureExclude = readFileSync(new URL("default.ignore", import
 
 const checkedFiles = z.object({
   processed: z.number().int().positive("Knip processed no source files."),
+  configurationHints: z
+    .array(
+      z.object({
+        type: z.string().min(1),
+        identifier: z.string().min(1),
+        workspaceName: z.string().min(1).optional(),
+        reason: z.string().min(1).optional(),
+      })
+    )
+    .default([]),
 });
 
 const violation = z.object({
@@ -66,13 +76,6 @@ const duplicateReport = z.object({
   ),
 });
 
-/** Knip's built-in JSON reporter omits the number of processed files.
- *  @param {{ counters: { processed: number }, write: (output: string) => void }} result - The custom Knip reporter context.
- */
-export default function reportCoverage({ counters, write }) {
-  write(JSON.stringify({ processed: counters.processed }));
-}
-
 /** @param {string} root @param {string} entry @param {GraphConfig} gate */
 export const deadcode = (root, entry, gate) => {
   const directory = mkdtempSync(path.join(tmpdir(), "quality-knip-"));
@@ -95,8 +98,14 @@ export const deadcode = (root, entry, gate) => {
       throw toolError("Knip", result);
     }
 
-    const findings = normalizeKnip(readJson(issues));
-    const { processed } = checkedFiles.parse(JSON.parse(z.string().parse(result.stdout)));
+    const coverage = checkedFiles.parse(JSON.parse(z.string().parse(result.stdout)));
+
+    const findings = [
+      ...normalizeKnip(readJson(issues)),
+      ...normalizeKnipHints(coverage.configurationHints, gate.config ?? "knip.json"),
+    ];
+
+    const { processed } = coverage;
 
     if (result.status !== 0 && findings.length === 0) {
       throw toolError("Knip", result);

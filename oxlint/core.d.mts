@@ -1,1 +1,5 @@
-export { default } from "ultracite/oxlint/core";
+import type { OxlintConfig } from "oxlint";
+
+declare const core: OxlintConfig;
+
+export default core;

@@ -113,6 +113,25 @@ export const normalizeKnip = (input) => {
   return findings;
 };
 
+const knipHintSchema = z.object({
+  type: z.string().min(1),
+  identifier: z.string().min(1),
+  workspaceName: z.string().min(1).optional(),
+  reason: z.string().min(1).optional(),
+});
+
+/** @param {unknown} input - Knip configuration hints. @param {string} file - Consumer Knip config, or `knip.json` when discovery is native. @returns {Finding[]} */
+export const normalizeKnipHints = (input, file) =>
+  z
+    .array(knipHintSchema)
+    .parse(input)
+    .map((hint) => ({
+      file,
+      rule: `knip/${hint.type}`,
+      message: `${hint.workspaceName ?? "root"} ${hint.identifier}${hint.reason === undefined ? "" : ` (${hint.reason})`}`,
+      value: 1,
+    }));
+
 /** @param {Finding} finding - Diagnostic to classify for baseline eligibility. */
 const isUncountableSyntax = (finding) =>
   finding.rule === "eslint-js(no-restricted-syntax)" &&

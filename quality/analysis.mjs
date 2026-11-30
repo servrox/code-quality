@@ -8,7 +8,7 @@ import { z } from "zod";
 import { normalizeLint } from "../src/baseline.mjs";
 import { runTool, toolError } from "./process.mjs";
 
-/** @typedef {import("./config.mjs").Config["lint"]} LintGate */
+/** @typedef {import("./config.mjs").LintPass} LintGate */
 /** @typedef {import("./config.mjs").Config["format"]} FormatGate */
 /** @typedef {{ files: string[], partial?: boolean, fix?: boolean }} Selection */
 

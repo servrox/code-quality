@@ -260,6 +260,66 @@ void test("fix rejects an unsupported selection before writing any file", (conte
   assert.equal(readFileSync(path.join(cwd, "src/index.mjs"), "utf-8"), needsFormat);
 });
 
+void test("every configured Oxlint pass is part of the lint gate", (context) => {
+  const { run, configure, write } = fixture(context);
+  write("oxlint.json", JSON.stringify({ rules: { "no-debugger": "off" } }));
+  write("oxlint.extra.json", JSON.stringify({ rules: { "no-debugger": "error" } }));
+  write("src/index.mjs", `debugger;\n${source}`);
+  configure({
+    lint: { passes: [{ config: "oxlint.json" }, { config: "oxlint.extra.json" }] },
+  });
+
+  const result = run("check", "--json");
+  assert.equal(result.status, 1, result.stderr || result.stdout);
+  const report = reportSchema.parse(JSON.parse(result.stdout));
+  assert.equal(report.gates[0]?.status, "failed");
+  assert.equal(
+    report.gates[0]?.findings?.some((finding) => finding.rule.includes("no-debugger")),
+    true
+  );
+});
+
+void test("fix accepts one named scope and still rejects an empty selection", (context) => {
+  const { cwd, run, configure, write } = fixture(context);
+  const needsFormat = source.replace("const weight = first", "const weight=first");
+  write("src/index.mjs", needsFormat);
+  configure({ scopes: { edited: ["src/index.mjs"] } });
+
+  const missing = run("fix");
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /named scope/u);
+  assert.equal(readFileSync(path.join(cwd, "src/index.mjs"), "utf-8"), needsFormat);
+
+  const result = run("fix", "--scope", "edited");
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(
+    readFileSync(path.join(cwd, "src/index.mjs"), "utf-8").includes("const weight = first"),
+    true
+  );
+});
+
+void test("an unused Knip ignore fails the dead-code gate", (context) => {
+  const { run, write } = fixture(context);
+  write(
+    "knip.json",
+    JSON.stringify({
+      entry: "src/index.mjs",
+      project: "src/**/*.mjs",
+      ignore: ["src/index.mjs"],
+    })
+  );
+
+  const result = run("check", "--json");
+  assert.equal(result.status, 1, result.stderr || result.stdout);
+  const report = reportSchema.parse(JSON.parse(result.stdout));
+  const deadcode = report.gates.find((gate) => gate.name === "deadcode");
+  assert.equal(deadcode?.status, "failed");
+  assert.equal(
+    deadcode?.findings?.some((finding) => finding.rule === "knip/ignore"),
+    true
+  );
+});
+
 void test("a named area fails when all matched files are unsupported", (context) => {
   const { run, configure, write } = fixture(context);
   write("src/input.unsupported", "unrecognized file");

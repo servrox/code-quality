@@ -41,12 +41,35 @@ const script = z.string().regex(/^[a-zA-Z0-9:_-]+$/u);
 
 const configModule = z.object({ default: z.unknown() });
 
+const lintPass = formatOptions.extend({
+  typeAware: z.boolean().optional(),
+});
+
+const lintPasses = z.strictObject({
+  baseline: text.optional(),
+  passes: z.array(lintPass).min(1),
+});
+
+const lintOnce = lintPass.extend({
+  baseline: text.optional(),
+});
+
+/** @param {{ baseline?: string, passes?: readonly z.infer<typeof lintPass>[] } & z.infer<typeof lintPass>} lint - One pass or a list. */
+const normalizeLint = (lint) => {
+  const { baseline, passes, ...pass } = lint;
+
+  if (passes !== undefined) {
+    return { baseline, passes };
+  }
+
+  return { baseline, passes: [pass] };
+};
+
+const lintSettings = z.union([lintPasses, lintOnce]).transform(normalizeLint);
+
 const configSchema = z.strictObject({
   roots,
-  lint: formatOptions.extend({
-    baseline: text.optional(),
-    typeAware: z.boolean().optional(),
-  }),
+  lint: lintSettings,
   format: formatOptions,
   deadcode: z.union([optionalOptions.extend({ config: text.optional() }), excludedGate]),
   duplicates: z.union([
@@ -66,8 +89,55 @@ const configSchema = z.strictObject({
   changedBase: text.optional(),
 });
 
+const explicitLintPass = lintPass.extend({ config: text });
+
+const explicitLintFields = {
+  baseline: text.optional(),
+  passes: z.array(explicitLintPass).min(1).optional(),
+  config: text.optional(),
+  roots: roots.optional(),
+  ignorePath: text.optional(),
+  disableNestedConfig: z.boolean().optional(),
+  threads: z.number().int().positive().optional(),
+  typeAware: z.boolean().optional(),
+};
+
+const explicitLint = z
+  .strictObject(explicitLintFields)
+  .superRefine((value, context) => {
+    const flat = ["config", "roots", "ignorePath", "disableNestedConfig", "threads", "typeAware"];
+    const usesFlat = flat.some((key) => value[key] !== undefined);
+
+    if (value.passes !== undefined && usesFlat) {
+      context.addIssue({
+        code: "custom",
+        message: "Use lint.passes or one lint config.",
+        path: ["passes"],
+      });
+    }
+
+    if (value.passes === undefined && value.config === undefined) {
+      context.addIssue({
+        code: "custom",
+        message: "Invalid input: expected string, received undefined",
+        path: ["config"],
+      });
+    }
+
+    for (const [index, pass] of (value.passes ?? []).entries()) {
+      if (pass.config === undefined) {
+        context.addIssue({
+          code: "custom",
+          message: "Invalid input: expected string, received undefined",
+          path: ["passes", index, "config"],
+        });
+      }
+    }
+  })
+  .transform((value) => normalizeLint(value));
+
 const explicitConfigSchema = configSchema.extend({
-  lint: configSchema.shape.lint.extend({ config: text }),
+  lint: explicitLint,
   format: formatOptions.extend({ config: text }),
   deadcode: z.union([optionalOptions.extend({ config: text }), excludedGate]),
   architecture: z.union([
@@ -88,7 +158,9 @@ const architectureConfigs = [
   ".dependency-cruiser.mts",
 ];
 
-/** @typedef {z.infer<typeof configSchema>} Config */
+/** @typedef {z.output<typeof configSchema>} Config */
+/** @typedef {Config["lint"]["passes"][number]} LintPass */
+
 /** @type {ReadonlyArray<"lint" | "format" | "deadcode" | "duplicates" | "architecture">} */
 export const gateNames = ["lint", "format", "deadcode", "duplicates", "architecture"];
 
@@ -163,7 +235,7 @@ const verifyBaselineParent = (root, baseline) => {
   }
 };
 
-/** @param {string} root - Repository directory. @param {string} name - Gate name. @param {Config[typeof gateNames[number]]} gate - Configured gate. */
+/** @param {string} root - Repository directory. @param {string} name - Gate name. @param {Exclude<Config[typeof gateNames[number]], Config["lint"]>} gate - Configured gate. */
 const verifyGate = (root, name, gate) => {
   for (const source of gate.roots ?? []) {
     verifyPath(root, source);
@@ -182,11 +254,35 @@ const verifyGate = (root, name, gate) => {
 
 /** @param {string} root - Canonical repository directory. @param {Config} config - Quality configuration. */
 export const validateConfig = (root, config) => {
+  const verifyLint = () => {
+    for (const pass of config.lint.passes) {
+      for (const source of pass.roots ?? []) {
+        verifyPath(root, source);
+      }
+
+      for (const file of [pass.config, pass.ignorePath]) {
+        if (file !== undefined) {
+          verifyPath(root, file, "lint configuration");
+        }
+      }
+    }
+
+    if (config.lint.baseline !== undefined) {
+      verifyBaselineParent(root, config.lint.baseline);
+    }
+  };
+
   for (const source of config.roots) {
     verifyPath(root, source);
   }
 
+  verifyLint();
+
   for (const name of gateNames) {
+    if (name === "lint") {
+      continue;
+    }
+
     verifyGate(root, name, config[name]);
   }
 };

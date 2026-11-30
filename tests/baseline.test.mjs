@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createBaseline, findRegressions, normalizeKnip, normalizeLint } from "../src/baseline.mjs";
+import {
+  createBaseline,
+  findRegressions,
+  normalizeKnip,
+  normalizeKnipHints,
+  normalizeLint,
+} from "../src/baseline.mjs";
 
 /** @param {string} message - Input to validate or compare. @param {string} code - Input to validate or compare. @param {string} filename - Input to validate or compare. */
 const diagnostic = (message, code = "eslint(max-lines)", filename = "apps/a.ts") => ({
@@ -164,6 +170,19 @@ void test("Knip members cannot borrow another namespace's allowance", () => {
   assert.equal(findRegressions(after, createBaseline(before)).length, 1);
   assert.equal(before[0]?.message, 'First["Unused"]');
   assert.equal(after[0]?.message, 'Second["Unused"]');
+});
+
+void test("Knip configuration hints are dead-code findings", () => {
+  const hints = normalizeKnipHints(
+    [{ type: "ignore", identifier: "src/used.ts", workspaceName: "app", reason: "no-issues" }],
+    "knip.json"
+  );
+
+  assert.equal(hints.length, 1);
+  assert.equal(hints[0]?.rule, "knip/ignore");
+  assert.equal(hints[0]?.file, "knip.json");
+  assert.equal(hints[0]?.message, "app src/used.ts (no-issues)");
+  assert.equal(findRegressions(hints, createBaseline([])).length, 1);
 });
 
 void test("Knip import aliases do not change exported symbol identities", () => {

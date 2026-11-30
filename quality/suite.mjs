@@ -6,7 +6,9 @@ import { format, lint } from "./analysis.mjs";
 import { gateNames, verifyPath } from "./config.mjs";
 import { extensionChecks, verifyExtensions } from "./extensions.mjs";
 import { architecture, deadcode, duplicates } from "./graphs.mjs";
+import { lintTypeAware } from "./lint-settings.mjs";
 import { installedTool, readJson } from "./process.mjs";
+import { covers } from "./targets.mjs";
 
 /** @typedef {import("./config.mjs").Config} Config */
 /** @typedef {import("./targets.mjs").Targets} Targets */
@@ -65,9 +67,31 @@ const scanGraph = ({ root, config, entry }, name) => {
 export const measure = (name, scan) => {
   const { root, config, entry, targets } = scan;
 
+  const measureLint = () => {
+    /** @type {Finding[]} */
+    const findings = [];
+    let checked = 0;
+
+    for (const pass of config.lint.passes) {
+      const roots = pass.roots ?? config.roots;
+
+      const files = targets.full ? roots : targets.lint.filter((file) => covers(root, roots, file));
+
+      if (files.length === 0) {
+        continue;
+      }
+
+      const result = lint(root, entry, pass, { files, partial: !targets.full });
+      checked = Math.max(checked, result.checked);
+      findings.push(...result.findings);
+    }
+
+    return { findings, checked };
+  };
+
   switch (name) {
     case "lint": {
-      return lint(root, entry, config.lint, { files: targets.lint, partial: !targets.full });
+      return measureLint();
     }
 
     case "format": {
@@ -121,13 +145,13 @@ const evaluate = (report, file) => {
 const executeGate = (name, { root, config, peers, targets, options }) => {
   const gate = config[name];
 
-  if (gate.exception !== undefined) {
+  if ("exception" in gate && gate.exception !== undefined) {
     return { name, status: "exception", ...gate.exception };
   }
 
   const entry = entryFor(name, peers);
 
-  if (name === "lint" && config.lint.typeAware === true) {
+  if (name === "lint" && lintTypeAware(config)) {
     installedTool("oxlint-tsgolint", peers["oxlint-tsgolint"]);
   }
 

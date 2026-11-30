@@ -35,10 +35,19 @@ const options = {
   changed: { base: { type: "string" }, json: { type: "boolean" } },
   check: { json: { type: "boolean" }, scope: { type: "string" } },
   doctor: { json: { type: "boolean" } },
-  fix: {},
+  fix: { scope: { type: "string" } },
   repair: { apply: { type: "boolean" } },
   report: { json: { type: "boolean" }, scope: { type: "string" } },
   setup: { apply: { type: "boolean" } },
+};
+
+/** @param {Command["mode"]} mode - Requested operation. @param {string[]} paths - Explicit files. @param {string | undefined} scope - Named scope. @param {string | undefined} first - First raw argument. */
+const validateFix = (mode, paths, scope, first) => {
+  if (mode === "fix" && scope === undefined && (paths.length === 0 || first !== "--")) {
+    throw new Error(
+      "Select explicit files or a named scope: code-quality fix -- FILE... or code-quality fix --scope NAME"
+    );
+  }
 };
 
 /** @param {Command} command - Parsed operation. @param {string | undefined} first - First raw argument. */
@@ -51,9 +60,7 @@ const validateCommand = ({ mode, paths, scope }, first) => {
     throw new Error("Select a named scope or explicit files.");
   }
 
-  if (mode === "fix" && (paths.length === 0 || first !== "--")) {
-    throw new Error("Select explicit files: code-quality fix -- FILE...");
-  }
+  validateFix(mode, paths, scope, first);
 };
 
 /** @param {string[]} parameters - Arguments after the binary. @returns {Invocation} */
