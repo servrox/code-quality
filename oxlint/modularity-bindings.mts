@@ -47,8 +47,9 @@ export const isGlobalReference = (
       return true;
     }
 
-    // Exported ambient bindings can become namespace/CommonJS property accesses.
-    return declaration.parent?.type === "ExportNamedDeclaration";
+    // Exported ambient variables become namespace/CommonJS property accesses.
+    // Ambient classes, functions and namespaces still leave global references in emitted code.
+    return definition.type === "Variable" && declaration.parent?.type === "ExportNamedDeclaration";
   });
 
 const comesFromRequire = (expression: Node | null | undefined, source: SourceCode) => {

@@ -90,16 +90,46 @@ void test("ambient CommonJS declarations retain export and function budgets", ()
   );
 });
 
-void test("runtime bindings and exported ambient members still shadow globals", () => {
+void test("runtime bindings and exported ambient variables still shadow globals", () => {
   for (const source of [
     "declare const module: unknown; function fill(module) { module.exports = api; }",
     "export declare const module: { exports: unknown }; module.exports = api;",
     "namespace Runtime { export declare const module: { exports: unknown }; module.exports = api; }",
     "namespace Runtime { export declare const exports: Record<string, unknown>; exports.name = 1; }",
     "namespace Runtime { export declare const Object: { assign: Function }; Object.assign(exports, api); }",
-    'namespace Runtime { export declare class Reflect {} Reflect.set(exports, "name", 1); }',
+    'namespace Runtime { export declare const Reflect: { set: Function }; Reflect.set(exports, "name", 1); }',
+    'namespace Runtime { export class Reflect {} Reflect.set(exports, "name", 1); }',
   ]) {
     assert.equal(lintFixture(source, "source.cts").length, 0, source);
+  }
+});
+
+void test("exported ambient classes, functions and namespaces retain global writes", () => {
+  for (const [declaration, assignment] of [
+    ["export declare class module { static exports: unknown; }", "module.exports = api;"],
+    ["export declare namespace module { let exports: unknown; }", "module.exports = api;"],
+    ["export declare function Object(): unknown;", "Object.assign(module.exports, api);"],
+    ["export declare class Reflect {}", 'Reflect.set(exports, "name", 1);'],
+  ]) {
+    for (const source of [
+      `${declaration} ${assignment}`,
+      `namespace Runtime { ${declaration} ${assignment} }`,
+    ]) {
+      const findings = lintFixture(source, "source.cts");
+      assert.equal(findings.length, 1, source);
+      assert.equal(findings[0].rule, "modularity(no-uncountable-exports)");
+    }
+  }
+});
+
+void test("exported ambient require signatures do not hide imported value forwarding", () => {
+  for (const source of [
+    'export declare function require(name: string): unknown; export default require("./owner.cjs");',
+    'namespace Runtime { export declare function require(name: string): unknown; export const api = require("./owner.cjs"); }',
+  ]) {
+    const findings = lintFixture(source, "source.cts");
+    assert.equal(findings.length, 1, source);
+    assert.equal(findings[0].rule, "modularity(no-reexports)");
   }
 });
 

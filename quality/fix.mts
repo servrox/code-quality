@@ -52,10 +52,6 @@ const prepare = (
   const files = [...new Set(selected)];
   const entry = entryFor(name, peers);
 
-  if (name === "lint" && lintPassTypeAware(root, entry, gate)) {
-    installedTool("oxlint-tsgolint", peers["oxlint-tsgolint"]);
-  }
-
   const runner = runners[name];
 
   const writable = new Set(
@@ -63,6 +59,10 @@ const prepare = (
       ? supportedLintFiles(root, entry, gate, files)
       : supportedFormatFiles(root, entry, gate, files)
   );
+
+  if (name === "lint" && writable.size > 0 && lintPassTypeAware(root, entry, gate)) {
+    installedTool("oxlint-tsgolint", peers["oxlint-tsgolint"]);
+  }
 
   if (name === "lint") {
     // Discovery does not execute rules or load every plugin. Validate the entire pass before writes.

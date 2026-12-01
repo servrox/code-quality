@@ -6,4 +6,6 @@ const failures = new Map([
   ["typescript(tsconfig-error)", "Oxlint configuration failures"],
 ]);
 
-export const lintFailure = (rule: string): string | undefined => failures.get(rule);
+// Oxc parser/semantic codes use TS(n); type-check findings use typescript(TSn).
+export const lintFailure = (rule: string): string | undefined =>
+  /^TS\(\d+\)$/u.test(rule) ? "Oxlint parser diagnostics" : failures.get(rule);

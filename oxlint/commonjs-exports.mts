@@ -51,14 +51,17 @@ const commonJsExports: RuleModule = {
     },
   },
   create(context): ReturnType<RuleModule["create"]> {
-    const reportUncountable = (value: Node, assignment: Node) => {
-      if (value.type === "ObjectExpression") {
+    const reportUncountable = (expression: Node, assignment: Node) => {
+      const value = unwrapExpression(expression);
+      const type = value?.type;
+
+      if (value?.type === "ObjectExpression") {
         for (const property of value.properties) {
           if (property.type === "SpreadElement") {
             context.report({ node: property, messageId: "spread" });
           }
         }
-      } else if (value.type !== "ArrowFunctionExpression" && value.type !== "FunctionExpression") {
+      } else if (type !== "ArrowFunctionExpression" && type !== "FunctionExpression") {
         context.report({ node: assignment, messageId: "indirect" });
       }
     };

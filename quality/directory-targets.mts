@@ -111,13 +111,16 @@ const supportedFiles = (
     throw new Error(`Missing installed executable for ${tool}`);
   }
 
-  if (name === "lint" && lintPassTypeAware(root, entry, gate)) {
+  const supported =
+    name === "lint"
+      ? supportedLintFiles(root, entry, gate, files)
+      : supportedFormatFiles(root, entry, gate, files);
+
+  if (name === "lint" && supported.length > 0 && lintPassTypeAware(root, entry, gate)) {
     installedTool("oxlint-tsgolint", pkg.peerDependencies["oxlint-tsgolint"]);
   }
 
-  return name === "lint"
-    ? supportedLintFiles(root, entry, gate, files)
-    : supportedFormatFiles(root, entry, gate, files);
+  return supported;
 };
 
 const discoverSupported = (

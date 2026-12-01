@@ -1,56 +1,54 @@
 import type { Node, RuleModule, SourceCode } from "./ast.mjs";
+import { unwrapExpression } from "./modularity-expressions.mjs";
 import { isModuleExports } from "./module-exports.mjs";
 
-const isFunctionExpression = (node: Node): boolean =>
-  node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression";
+const isFunctionBinding = (expression: Node | null): boolean => {
+  const node = unwrapExpression(expression);
 
-const isFunctionBinding = (node: Node | null): boolean => {
-  if (!node) {
-    return false;
-  }
-
-  if (
-    node.type === "TSAsExpression" ||
-    node.type === "TSSatisfiesExpression" ||
-    node.type === "TSNonNullExpression"
-  ) {
-    return isFunctionExpression(node.expression);
-  }
-
-  return isFunctionExpression(node);
+  return node?.type === "ArrowFunctionExpression" || node?.type === "FunctionExpression";
 };
 
-const isFunctionDeclaration = (node: Node | null): boolean => {
+const declaredFunctions = (node: Node | null): Node[] => {
   if (node?.type === "FunctionDeclaration") {
-    return node.body !== null;
+    return node.body === null ? [] : [node];
   }
 
-  return (
-    node?.type === "VariableDeclaration" &&
-    node.declarations.some(({ init }) => isFunctionBinding(init))
-  );
+  return node?.type === "VariableDeclaration"
+    ? node.declarations.filter(({ init }) => isFunctionBinding(init))
+    : [];
 };
 
-const isTopLevelFunction = (node: Node, source: SourceCode): boolean => {
+const commonJsFunctions = (
+  statement: Extract<Node, { type: "ExpressionStatement" }>,
+  source: SourceCode
+): Node[] => {
+  const node = statement.expression;
+
+  return node.type === "AssignmentExpression" &&
+    isModuleExports(node.left, source) &&
+    isFunctionBinding(node.right)
+    ? [statement]
+    : [];
+};
+
+const topLevelFunctions = (node: Node, source: SourceCode): Node[] => {
   if (node.type === "ExportNamedDeclaration") {
-    return isFunctionDeclaration(node.declaration);
+    return declaredFunctions(node.declaration);
   }
 
   if (node.type === "ExportDefaultDeclaration") {
-    return isFunctionDeclaration(node.declaration) || isFunctionBinding(node.declaration);
+    return isFunctionBinding(node.declaration) ? [node] : declaredFunctions(node.declaration);
   }
 
   if (node.type === "TSExportAssignment") {
-    return isFunctionExpression(node.expression);
+    return isFunctionBinding(node.expression) ? [node] : [];
   }
 
-  if (node.type === "ExpressionStatement" && node.expression.type === "AssignmentExpression") {
-    return (
-      isModuleExports(node.expression.left, source) && isFunctionExpression(node.expression.right)
-    );
+  if (node.type === "ExpressionStatement") {
+    return commonJsFunctions(node, source);
   }
 
-  return isFunctionDeclaration(node);
+  return declaredFunctions(node);
 };
 
 const maxTopLevelFunctions: RuleModule = {
@@ -61,8 +59,8 @@ const maxTopLevelFunctions: RuleModule = {
   create(context): ReturnType<RuleModule["create"]> {
     return {
       Program(node) {
-        const functions = node.body.filter((statement) =>
-          isTopLevelFunction(statement, context.sourceCode)
+        const functions = node.body.flatMap((statement) =>
+          topLevelFunctions(statement, context.sourceCode)
         );
 
         for (const statement of functions.slice(8)) {

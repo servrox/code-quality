@@ -134,6 +134,69 @@ void test("native type-aware options require the peer only for selected passes a
   assert.equal(read("src/index.mjs"), needsFormat);
 });
 
+for (const native of [false, true]) {
+  void test(`${native ? "native" : "suite"} type-aware passes ignored by the selection do not require the peer`, (context) => {
+    const { root, configure, json, write, read, run } = fixture(context);
+    const installation = withoutTypePeer(root);
+    const formatted = "export const value = 1;\n";
+    const unformatted = "export const value=1;\n";
+    write("src/test/index.mjs", formatted);
+    write("src/typed.ts", unformatted);
+    json("lint.json", {
+      ignorePatterns: ["src/test/**"],
+      ...(native && { options: { typeAware: true } }),
+    });
+    configure({
+      lint: {
+        passes: [
+          { config: "lint.json", ...(native ? {} : { typeAware: true }) },
+          { config: "extra.json" },
+        ],
+      },
+      scopes: { selected: ["src/test/*.mjs"] },
+    });
+
+    for (const selection of [
+      ["--", "src/test/index.mjs"],
+      ["--", "src/test"],
+      ["--scope", "selected"],
+    ]) {
+      const check = run(["check", "--json", ...selection], installation);
+      assert.equal(check.status, 0, check.stdout || check.stderr);
+      assert.deepEqual(
+        lintGate(check.stdout).passes?.map(({ id, checked }) => [id, checked]),
+        [
+          ["lint.json", 0],
+          ["extra.json", 1],
+        ]
+      );
+
+      write("src/test/index.mjs", unformatted);
+      const fixed = run(["fix", ...selection], installation);
+      assert.equal(fixed.status, 0, fixed.stdout || fixed.stderr);
+      assert.equal(read("src/test/index.mjs"), formatted);
+    }
+
+    write("src/test/index.mjs", unformatted);
+    const mixed = run(["fix", "--", "src/test", "src/typed.ts"], installation);
+    assert.equal(mixed.status, 1, mixed.stdout || mixed.stderr);
+    assert.match(mixed.stderr, /Install the oxlint-tsgolint peer/u);
+    assert.equal(read("src/test/index.mjs"), unformatted);
+    assert.equal(read("src/typed.ts"), unformatted);
+
+    // Full validation still requires the configured peer, including entirely ignored passes.
+    json("lint.json", {
+      ignorePatterns: ["src/**"],
+      ...(native && { options: { typeAware: true } }),
+    });
+    for (const command of ["check", "doctor"]) {
+      const result = run([command, "--json"], installation);
+      assert.equal(result.status, 1, result.stdout || result.stderr);
+      assert.match(lintGate(result.stdout).error ?? "", /Install the oxlint-tsgolint peer/u);
+    }
+  });
+}
+
 void test("an ignored multipass scope still reports no supported files", (context) => {
   const { configure, json, run } = fixture(context);
   for (const file of ["lint.json", "extra.json", "fmt.json"]) {

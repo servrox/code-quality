@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Node, RuleModule } from "./ast.mjs";
+import { unwrapExpression } from "./modularity-expressions.mjs";
 import { isModuleExports } from "./module-exports.mjs";
 
 const bindingNames = (node: Node): string[] => {
@@ -76,8 +77,10 @@ const maxExports: RuleModule = {
     },
   },
   create(context): ReturnType<RuleModule["create"]> {
-    const reportObject = (node: Node) => {
-      if (node.type === "ObjectExpression" && node.properties.length > 5) {
+    const reportObject = (expression: Node) => {
+      const node = unwrapExpression(expression);
+
+      if (node?.type === "ObjectExpression" && node.properties.length > 5) {
         for (const property of node.properties) {
           context.report({ node: property, messageId: "commonjs" });
         }
