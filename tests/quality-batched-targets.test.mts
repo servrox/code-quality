@@ -60,9 +60,10 @@ void test("directory discovery batches native tool calls independently of the fi
 
   assert.deepEqual(
     counts,
-    [3, 3],
-    "Each selection needs two lint discoveries and one format check."
+    [5, 5],
+    "Each selection resolves two lint configs, discovers both passes and checks formatting."
   );
+  assert.equal(calls().filter(({ args }) => args.includes("--print-config")).length, 4);
   assert.equal(calls().filter(({ args }) => args.includes("--debug")).length, 4);
 });
 
@@ -101,9 +102,10 @@ void test("fix preflight batches native reads before every write for small and l
 
   assert.deepEqual(
     counts,
-    [5, 5],
-    "Each fix needs two discoveries, two lint scans and one format check."
+    [7, 7],
+    "Each fix resolves two configs, discovers and checks both lint passes, and checks formatting."
   );
+  assert.equal(calls().filter(({ args }) => args.includes("--print-config")).length, 4);
   const lintReads = calls().filter(
     ({ entry, args }) =>
       path.basename(path.dirname(entry)) === "bin" &&
