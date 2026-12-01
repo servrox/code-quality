@@ -4,6 +4,8 @@ import { pathToFileURL } from "node:url";
 
 import { z } from "zod";
 
+import { lintPassId } from "./lint-settings.mjs";
+
 const text = z.string().trim().min(1);
 const roots = z.array(text).min(1);
 const absent = z.never().optional();
@@ -42,6 +44,7 @@ const script = z.string().regex(/^[a-zA-Z0-9:_-]+$/u);
 const configModule = z.object({ default: z.unknown() });
 
 const lintPass = formatOptions.extend({
+  name: text.optional(),
   typeAware: z.boolean().optional(),
 });
 
@@ -57,12 +60,14 @@ const lintOnce = lintPass.extend({
 /** @param {{ baseline?: string, passes?: readonly z.infer<typeof lintPass>[] } & z.infer<typeof lintPass>} lint - One pass or a list. */
 const normalizeLint = (lint) => {
   const { baseline, passes, ...pass } = lint;
+  const selected = passes ?? [pass];
+  const ids = selected.map(lintPassId);
 
-  if (passes !== undefined) {
-    return { baseline, passes };
+  if (new Set(ids).size !== ids.length) {
+    throw new Error("Each lint pass must have a unique ID. Name passes that share a config.");
   }
 
-  return { baseline, passes: [pass] };
+  return { baseline, passes: selected };
 };
 
 const lintSettings = z.union([lintPasses, lintOnce]).transform(normalizeLint);
@@ -94,6 +99,7 @@ const explicitLintPass = lintPass.extend({ config: text });
 const explicitLintFields = {
   baseline: text.optional(),
   passes: z.array(explicitLintPass).min(1).optional(),
+  name: text.optional(),
   config: text.optional(),
   roots: roots.optional(),
   ignorePath: text.optional(),
@@ -105,7 +111,16 @@ const explicitLintFields = {
 const explicitLint = z
   .strictObject(explicitLintFields)
   .superRefine((value, context) => {
-    const flat = ["config", "roots", "ignorePath", "disableNestedConfig", "threads", "typeAware"];
+    const flat = [
+      "name",
+      "config",
+      "roots",
+      "ignorePath",
+      "disableNestedConfig",
+      "threads",
+      "typeAware",
+    ];
+
     const usesFlat = flat.some((key) => value[key] !== undefined);
 
     if (value.passes !== undefined && usesFlat) {
@@ -122,16 +137,6 @@ const explicitLint = z
         message: "Invalid input: expected string, received undefined",
         path: ["config"],
       });
-    }
-
-    for (const [index, pass] of (value.passes ?? []).entries()) {
-      if (pass.config === undefined) {
-        context.addIssue({
-          code: "custom",
-          message: "Invalid input: expected string, received undefined",
-          path: ["passes", index, "config"],
-        });
-      }
     }
   })
   .transform((value) => normalizeLint(value));

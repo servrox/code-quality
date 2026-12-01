@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  createBaseline,
-  findRegressions,
-  normalizeKnip,
-  normalizeKnipHints,
-  normalizeLint,
-} from "../src/baseline.mjs";
+import { createBaseline, findRegressions, normalizeKnip, normalizeLint } from "../src/baseline.mjs";
 
 /** @param {string} message - Input to validate or compare. @param {string} code - Input to validate or compare. @param {string} filename - Input to validate or compare. */
 const diagnostic = (message, code = "eslint(max-lines)", filename = "apps/a.ts") => ({
@@ -173,9 +167,14 @@ void test("Knip members cannot borrow another namespace's allowance", () => {
 });
 
 void test("Knip configuration hints are dead-code findings", () => {
-  const hints = normalizeKnipHints(
-    [{ type: "ignore", identifier: "src/used.ts", workspaceName: "app", reason: "no-issues" }],
-    "knip.json"
+  const hints = normalizeKnip(
+    { files: [], issues: [] },
+    {
+      configurationHints: [
+        { type: "ignore", identifier: "src/used.ts", workspaceName: "app", reason: "no-issues" },
+      ],
+      configFile: "knip.json",
+    }
   );
 
   assert.equal(hints.length, 1);

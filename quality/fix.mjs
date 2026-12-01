@@ -1,4 +1,5 @@
 import { format, lint } from "./analysis.mjs";
+import { selectLintPasses } from "./lint-settings.mjs";
 import { installedTool } from "./process.mjs";
 import { entryFor } from "./suite.mjs";
 import { covers } from "./targets.mjs";
@@ -59,12 +60,8 @@ const prepare = (name, gate, { root, peers }, selected) => {
 export const fixFiles = (workspace) => {
   const { root, config, targets } = workspace;
 
-  const lintTools = config.lint.passes.flatMap((pass) => {
-    const roots = pass.roots ?? config.roots;
-    const files = targets.lint.filter((file) => covers(root, roots, file));
-
-    return files.length > 0 ? [prepare("lint", pass, workspace, files)] : [];
-  });
+  const selected = selectLintPasses(config, targets, (roots, file) => covers(root, roots, file));
+  const lintTools = selected.map(({ pass, files }) => prepare("lint", pass, workspace, files));
 
   const formatTools =
     targets.format.length > 0 ? [prepare("format", config.format, workspace, targets.format)] : [];

@@ -41,7 +41,7 @@ const runBaseline = (root, config, paths) => {
     gateName,
     mode,
     entry,
-    measure: () => measure(gateName, { root, config, entry, targets }),
+    measure: () => measure(gateName, { root, config, entry, targets, peers }),
   });
 
   console.log(`${result.mode}: ${result.path}`);
@@ -58,7 +58,8 @@ const runQuality = ({ root, config, manifest }, command) => {
     fixFiles({ root, config, peers, targets });
   }
 
-  const allowSelectedBaseline = paths.length > 0 && (mode === "fix" || mode === "report");
+  const allowSelectedBaseline =
+    (paths.length > 0 || scope !== undefined) && (mode === "fix" || mode === "report");
 
   const gates = checkSuite({
     root,

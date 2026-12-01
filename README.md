@@ -53,6 +53,19 @@ export default {
 
 Set Knip's project and entrypoints to the actual workspace layout and import the shared Dependency Cruiser preset in the architecture config before adding local boundaries. Lint, format, duplicates and architecture accept their own `roots`. Lint and format accept `ignorePath`, `disableNestedConfig` and `threads`. A repository that needs more than one Oxlint config lists them in `lint.passes`. Each pass has its own config, type-aware setting, nested-config switch, roots, ignore path and thread count. Check, fix, report and the lint baseline include every pass. The single object remains the one-pass form. Duplicate settings accept extra `ignore` patterns. Configure scope and tool settings without copying the shared presets.
 
+For example, register a Core config and a separate Strict/Modularity/Anti-Slop policy config together:
+
+```js
+const lint = {
+  passes: [
+    { name: "core", config: "oxlint.config.ts", typeAware: true },
+    { name: "policy", config: "oxlint.policy.config.mjs" },
+  ],
+};
+```
+
+Pass identities must be unique. Each pass defaults to its normalized config path; use an explicit `name` when reusing one config with different settings, or when its identity must survive a config-file rename. Reports retain each pass's coverage count. Selected checks and fixes require the type-aware peer only for participating passes.
+
 Use `scopes` to name repo-relative file globs for focused lint and format. Each pattern must select maintained source. Run `pnpm run quality:check --scope consultation` for a configured scope named `consultation`. Set `changedBase: "origin/main"` to use that branch's merge base with HEAD. An explicit `--base REF` compares against that ref.
 
 For additional mandatory checks, put their existing root script names in `extensions`, for example `extensions: ["check:import-boundaries"]`. The suite runs each script with the owning package manager and propagates failure. Knip, duplicates or architecture can use `{ exception: { reason, owner, revisit } }` when a reviewed repo decision establishes a blocker or inapplicability. The report identifies the gap.
@@ -289,9 +302,11 @@ These limits are policy choices. Each project must still review cohesion and int
 
 Use these helpers only for an explicitly approved migration exception.
 
-`normalizeLint` validates Oxlint JSON; `normalizeKnip` validates Knip 6 JSON. `normalizeKnipHints` turns Knip configuration hints into findings, so an ignore or workspace pattern that matches nothing fails the dead-code gate. `createBaseline` groups findings by file, rule and normalized message. `findRegressions` compares the current values with committed allowances. Uncountable module syntax is reported with an allowance of zero alongside other regressions. Baseline creation rejects that syntax.
+`normalizeLint` validates Oxlint JSON; `normalizeKnip` validates Knip 6 JSON and accepts optional `{ configurationHints, configFile }` context. Configuration hints become findings, so an ignore or workspace pattern that matches nothing fails the dead-code gate. Existing one-argument calls remain valid. `createBaseline` groups findings by file, rule and normalized message. `findRegressions` compares the current values with committed allowances. Uncountable module syntax is reported with an allowance of zero alongside other regressions. Baseline creation rejects that syntax.
 
-`quality:doctor` reports type-aware lint files that the nearest `tsconfig.json` does not include. A parse error in that file is reported instead of treating every source file as uncovered.
+The quality CLI stores multi-pass lint baselines in a version 2 envelope, partitioned by pass identity. Allowances from one pass cannot cover new findings in another. Existing version 1 baselines remain supported for a single pass; adding multiple passes requires a newly created and reviewed baseline, preferably at a new path. A pooled version 1 baseline is rejected for multiple passes. Named-scope fixes and reports use the same approved baseline policy as explicit-file fixes and reports; selected checks retain their stricter behavior.
+
+`quality:doctor` uses Oxlint's own file discovery and the TypeScript compiler's effective project membership for explicitly type-aware passes. This respects lint ignores, inherited configs, explicit `files`, imported source files, project references and TypeScript's include patterns. It reports invalid configurations separately from uncovered files. The exact `typescript` peer is optional and is loaded only when selected TypeScript files need this analysis; install the version declared in this package's peer dependencies when using that check.
 
 Knip member and catalog identities retain their declared owner, for example `First["Unused"]`; an allowance for one enum, namespace or catalog cannot cover a same-named member in another. Export/type identities use the declaration's name: their reported namespace is a consumer-local import alias, so changing that alias does not change the budget.
 

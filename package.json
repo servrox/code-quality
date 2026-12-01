@@ -1,6 +1,6 @@
 {
   "name": "@servrox/code-quality",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Reusable Ultracite/Oxc presets and quality policy for servrox projects.",
   "homepage": "https://github.com/servrox/code-quality#readme",
   "bugs": {
@@ -112,6 +112,7 @@
     "oxfmt": "0.78.0",
     "oxlint": "1.93.0",
     "oxlint-tsgolint": "7.0.2007",
+    "typescript": "6.0.3",
     "ultracite": "8.2.1"
   },
   "peerDependenciesMeta": {
@@ -125,6 +126,9 @@
       "optional": true
     },
     "oxlint-tsgolint": {
+      "optional": true
+    },
+    "typescript": {
       "optional": true
     }
   },

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/servrox/code-quality/compare/v0.3.0...v0.3.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* run quality checks with defaults when config is absent ([#15](https://github.com/servrox/code-quality/issues/15)) ([a381464](https://github.com/servrox/code-quality/commit/a381464248eaed7c6d36c56297843d3fc2d2842a))
+
 ## [0.3.0](https://github.com/servrox/code-quality/compare/v0.2.0...v0.3.0) (2026-11-28)
 
 ### Features

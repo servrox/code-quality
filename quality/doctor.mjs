@@ -2,8 +2,10 @@ import { findRegressions } from "../src/baseline.mjs";
 import { gateNames } from "./config.mjs";
 import { duplicateBaseline } from "./duplicate-baseline.mjs";
 import { verifyExtensions } from "./extensions.mjs";
+import { validateLintBaseline } from "./lint-baseline.mjs";
 import { lintRoots, lintTypeAware } from "./lint-settings.mjs";
-import { installedTool, readJson } from "./process.mjs";
+import { readJson } from "./manifest.mjs";
+import { installedTool } from "./process.mjs";
 import { scripts } from "./setup.mjs";
 import { baselinePath, entryFor, guard } from "./suite.mjs";
 import { typeAwareCoverage } from "./typescript-coverage.mjs";
@@ -61,7 +63,9 @@ export const doctor = (root, config, manifest, peers) => {
       if (file !== undefined) {
         const baseline = readJson(file);
 
-        if (name === "duplicates") {
+        if (name === "lint") {
+          validateLintBaseline(baseline, config.lint);
+        } else if (name === "duplicates") {
           duplicateBaseline.parse(baseline);
         } else {
           findRegressions([], baseline);

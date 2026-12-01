@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 import duplicatePreset from "../jscpd/core.json" with { type: "json" };
-import { normalizeKnip, normalizeKnipHints } from "../src/baseline.mjs";
+import { normalizeKnip } from "../src/baseline.mjs";
 import { verifyPath } from "./config.mjs";
 import { duplicateBaseline } from "./duplicate-baseline.mjs";
 import { coverageSchema, verifyArchitectureCoverage } from "./graph-coverage.mjs";
@@ -31,11 +31,13 @@ const defaultArchitectureExclude = readFileSync(new URL("default.ignore", import
 
 const checkedFiles = z.object({
   processed: z.number().int().positive("Knip processed no source files."),
+  configFilePath: z.string().min(1).optional(),
   configurationHints: z
     .array(
       z.object({
         type: z.string().min(1),
         identifier: z.string().min(1),
+        filePath: z.string().min(1).optional(),
         workspaceName: z.string().min(1).optional(),
         reason: z.string().min(1).optional(),
       })
@@ -100,10 +102,10 @@ export const deadcode = (root, entry, gate) => {
 
     const coverage = checkedFiles.parse(JSON.parse(z.string().parse(result.stdout)));
 
-    const findings = [
-      ...normalizeKnip(readJson(issues)),
-      ...normalizeKnipHints(coverage.configurationHints, gate.config ?? "knip.json"),
-    ];
+    const findings = normalizeKnip(readJson(issues), {
+      configurationHints: coverage.configurationHints,
+      configFile: coverage.configFilePath ?? gate.config ?? "package.json",
+    });
 
     const { processed } = coverage;
 
