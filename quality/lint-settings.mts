@@ -1,7 +1,19 @@
 import path from "node:path";
 
+import { z } from "zod";
+
 import type { Config, LintPass } from "./config-types.mjs";
+import { runTool, toolError } from "./process.mjs";
 import type { Targets } from "./targets.mjs";
+
+const nativeSettings = z.object({
+  options: z
+    .object({
+      typeAware: z.boolean().optional(),
+      typeCheck: z.boolean().optional(),
+    })
+    .optional(),
+});
 
 export const lintPassId = (pass: LintPass): string =>
   pass.name ??
@@ -14,8 +26,39 @@ export const lintRoots = (config: Config): string[] => [
   ...new Set(config.lint.passes.flatMap((pass) => pass.roots ?? config.roots)),
 ];
 
-export const lintTypeAware = (config: Pick<Config, "lint">): boolean =>
-  config.lint.passes.some((pass) => pass.typeAware === true);
+export const lintPassTypeAware = (
+  root: string,
+  entry: string | undefined,
+  pass: LintPass
+): boolean => {
+  // The suite only adds --type-aware for true; false does not override native options.
+  if (pass.typeAware === true) {
+    return true;
+  }
+
+  const args = ["--print-config"];
+
+  if (pass.config !== undefined) {
+    args.push("--config", pass.config);
+  }
+
+  // Let Oxlint resolve its default config, JSON/JS extends and option precedence.
+  const result = runTool(root, "oxlint", entry, args);
+
+  if (result.status !== 0) {
+    throw toolError("Oxlint configuration", result);
+  }
+
+  const { options } = nativeSettings.parse(JSON.parse(result.stdout));
+
+  return options?.typeAware === true || options?.typeCheck === true;
+};
+
+export const lintTypeAware = (
+  root: string,
+  entry: string | undefined,
+  config: Pick<Config, "lint">
+): boolean => config.lint.passes.some((pass) => lintPassTypeAware(root, entry, pass));
 
 export const selectLintPasses = (
   config: Config,

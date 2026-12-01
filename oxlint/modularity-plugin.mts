@@ -1,5 +1,8 @@
 import type { Node, RuleModule } from "./ast.mjs";
 import booleanSelector from "./boolean-selector.mjs";
+import commonJsExports from "./commonjs-exports.mjs";
+import maxExports from "./max-exports.mjs";
+import maxTopLevelFunctions from "./max-top-level-functions.mjs";
 import { isForwarded } from "./modularity-bindings.mjs";
 import { isModuleExports } from "./module-exports.mjs";
 import passThroughExports from "./pass-through-exports.mjs";
@@ -77,6 +80,9 @@ export default {
     "no-reexports": noReexports,
     "no-pass-through-exports": passThroughExports,
     "no-boolean-selector": booleanSelector,
+    "max-exports": maxExports,
+    "no-uncountable-exports": commonJsExports,
+    "max-top-level-functions": maxTopLevelFunctions,
     "max-public-methods": publicMethods,
   },
 };

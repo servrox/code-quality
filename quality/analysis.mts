@@ -14,6 +14,7 @@ interface LintMeasurement {
   checked: number;
   findings: (Finding & {
     rawMessage: string;
+    help: string | undefined;
     location: { line: number; column: number } | undefined;
   })[];
 }
@@ -39,6 +40,7 @@ const lintReport = z.object({
       filename: z.string().min(1),
       code: z.string().min(1).optional(),
       message: z.string(),
+      help: z.string().optional(),
       labels: z
         .array(
           z.object({
@@ -107,7 +109,15 @@ export const lint = (
   selection: Selection
 ): LintMeasurement => {
   const result = runTool(root, "oxlint", entry, lintArgs(gate, selection));
-  const report = lintReport.parse(JSON.parse(result.stdout));
+  let payload: unknown;
+
+  try {
+    payload = JSON.parse(result.stdout);
+  } catch {
+    throw toolError("Oxlint", result);
+  }
+
+  const report = lintReport.parse(payload);
   const { diagnostics, number_of_files: checked } = report;
 
   if (result.status > 1 || (result.status !== 0 && diagnostics.length === 0)) {
@@ -127,7 +137,7 @@ export const lint = (
     const diagnostic = diagnostics[index];
     const location = sourcePosition.safeParse(diagnostic.labels?.[0]?.span).data;
 
-    return { ...finding, rawMessage: diagnostic.message, location };
+    return { ...finding, rawMessage: diagnostic.message, help: diagnostic.help, location };
   });
 
   return { checked, findings };

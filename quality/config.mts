@@ -87,6 +87,7 @@ const configSchema = z.strictObject({
     optionalOptions.extend({
       roots: roots.optional(),
       ignore: z.array(text).default([]),
+      artifactIgnore: z.array(text).optional(),
       threshold: z.number().min(0).max(100).optional(),
     }),
     excludedGate,

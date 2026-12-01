@@ -51,9 +51,22 @@ export default {
 };
 ```
 
-Set Knip's project and entrypoints to the actual workspace layout and import the shared Dependency Cruiser preset in the architecture config before adding local boundaries. Lint, format, duplicates and architecture accept their own `roots`. Lint and format accept `ignorePath`, `disableNestedConfig` and `threads`. A repository that needs more than one Oxlint config lists them in `lint.passes`. Each pass has its own config, type-aware setting, nested-config switch, roots, ignore path and thread count. Check, fix, report and the lint baseline include every pass. The single object remains the one-pass form. Duplicate settings accept extra `ignore` patterns. Configure scope and tool settings without copying the shared presets.
+Set Knip's project and entrypoints to the actual workspace layout and import the shared Dependency Cruiser preset in the architecture config before adding local boundaries. Lint, format, duplicates and architecture accept their own `roots`. Lint and format accept `ignorePath`, `disableNestedConfig` and `threads`. A repository that needs more than one Oxlint config lists them in `lint.passes`. Each pass has its own config, type-aware setting, nested-config switch, roots, ignore path and thread count. Check, fix, report and the lint baseline include every pass. The single object remains the one-pass form. Duplicate settings accept extra `ignore` patterns and an `artifactIgnore` replacement for default artifact exclusions; see [duplicate scan coverage](docs/duplicate-scanning.md). Configure scope and tool settings without copying the shared presets.
 
-For example, register a Core config and a separate Strict/Modularity/Anti-Slop policy config together:
+Prefer the [combined preset configuration](#configure-a-project) below. If Core and Strict/Modularity/Anti-Slop run in separate configs, apply the exported compatibility configuration after Core:
+
+```ts
+import { coreCompatibility } from "@servrox/code-quality/oxlint/anti-slop";
+import core from "@servrox/code-quality/oxlint/core";
+import { defineConfig } from "oxlint";
+
+export default defineConfig({
+  extends: [core, coreCompatibility],
+  options: { typeAware: true },
+});
+```
+
+`coreCompatibility` carries the Core rule overrides required by Anti-Slop without enabling its plugin in the Core pass. This prevents contradictory advice such as requesting `Reflect.apply` in one pass and rejecting it in another. Keep the separate policy config extending Strict, Modularity and Anti-Slop, and register both configs:
 
 ```js
 const lint = {
@@ -65,6 +78,8 @@ const lint = {
 ```
 
 Pass identities must be unique. Each pass defaults to its normalized config path; use an explicit `name` when reusing one config with different settings, or when its identity must survive a config-file rename. Reports retain each pass's coverage count. Selected checks and fixes require the type-aware peer only for participating passes.
+
+Doctor and selected-command preflight resolve native `options.typeAware` and `options.typeCheck` through Oxlint, including inherited configurations. A suite setting of `typeAware: true` enables the CLI flag; `false` only omits that flag and does not disable a native type-aware option. TypeScript coverage and optional peer checks follow the effective setting.
 
 Named scopes come from the consumer-owned `scopes` map in `code-quality.config.mjs`; the default is an empty map. Setup does not invent scope names. Add them for recurring groups, such as a feature and its tests, or pass a directory directly for an ad hoc selection. Use `scopes` to name repo-relative file globs for focused lint and format. Each pattern must select maintained source. Run `pnpm run quality:check --scope consultation` for a configured scope named `consultation`. Set `changedBase: "origin/main"` to use that branch's merge base with HEAD. An explicit `--base REF` compares against that ref.
 
@@ -90,11 +105,11 @@ Paths are relative to the repository root. Directories expand recursively within
 
 Oxlint findings without source positions remain visible. File diagnostics without a rule code appear as `oxlint(unclassified-diagnostic)` and always fail the lint gate. Baselines cannot absorb them.
 
-Run the full check in required CI after a frozen install. Valid reports can include failing findings. Use `quality:check` for the blocking exit status.
+Run the full check in required CI after a frozen install. Valid reports can include failing findings. Use `quality:check` for the blocking exit status. Setup edits the manifest; explicitly import the shared presets into native configs and verify a representative rejecting case. A successful doctor check establishes configuration and tool coverage, not that every intended preset or framework rule is active. Keep compiler, framework and test checks as required extensions where appropriate.
 
 ### Existing findings
 
-The repository owner decides whether the gate requires zero findings or uses a reviewed migration baseline. To capture eligible debt, explicitly configure a `baseline` path on lint, deadcode, duplicates or architecture. Run `pnpm exec code-quality baseline create lint` for lint and review the resulting diff before adoption. Use `baseline prune lint` to make fixes permanent. These commands accept `deadcode`, `duplicates` or `architecture` as well. Keep unclassifiable findings and process failures blocking. Duplicate baselines track clone fingerprints and retain a total limit, which defaults to 3% when a baseline is configured. Specify a justified `threshold` if the accepted migration requires another limit. Zero duplicates is the default without a baseline.
+Use the zero-findings gate by default and fix findings within the authorized scope. Reuse an existing owner decision when it approves a measured migration baseline. To capture eligible debt, explicitly configure a `baseline` path on lint, deadcode, duplicates or architecture. Run `pnpm exec code-quality baseline create lint` for lint and review the resulting diff before adoption. Use `baseline prune lint` to make fixes permanent. These commands accept `deadcode`, `duplicates` or `architecture` as well. Keep unclassifiable findings, invalid TypeScript configuration and process failures blocking; they cannot become migration debt. Duplicate baselines track clone fingerprints and retain a total limit, which defaults to 3% when a baseline is configured. Specify a justified `threshold` if the accepted migration requires another limit. Zero duplicates is the default without a baseline.
 
 ### Configure a project
 
@@ -190,7 +205,7 @@ export default defineConfig({
 });
 ```
 
-Use precise ignore patterns for generated artifacts. For package entrypoints declared in a manifest, an exact-file Oxlint override can retain `functionRestrictions` from `@servrox/code-quality/oxlint/modularity` as the `eslint-js/no-restricted-syntax` options. That keeps the function budget in those entrypoints while permitting their public export surface. Set `modularity/no-reexports` to `off` in the same exact-file override when an entrypoint intentionally forwards exports.
+Use precise ignore patterns for generated artifacts. For package entrypoints declared in a manifest, an exact-file Oxlint override can retain `functionRestrictions` from `@servrox/code-quality/oxlint/modularity` as the `eslint-js/no-restricted-syntax` options. If the entrypoint deliberately exceeds the ordinary export budget, also set `modularity/max-exports` to `off`; the inherited `modularity/max-top-level-functions` rule retains the function budget. Set `modularity/no-reexports` to `off` when the entrypoint intentionally forwards exports, and disable `modularity/no-uncountable-exports` only when broader CommonJS export syntax is intentional. See [exact-file entrypoint exceptions](docs/architecture-guardrails.md#intentional-public-entrypoints).
 
 ### Set up with a coding agent
 
@@ -337,6 +352,10 @@ Use these helpers only for an explicitly approved migration exception.
 `normalizeLint` validates Oxlint JSON; `normalizeKnip` validates Knip 6 JSON and accepts optional `{ configurationHints, configFile }` context. Configuration hints become findings, so an ignore or workspace pattern that matches nothing fails the dead-code gate. Existing one-argument calls remain valid. `createBaseline` groups findings by file, rule and normalized message. `findRegressions` compares the current values with committed allowances. Uncountable module syntax is reported with an allowance of zero alongside other regressions. Baseline creation rejects that syntax.
 
 The quality CLI stores multi-pass lint baselines in a version 2 envelope, partitioned by pass identity. Allowances from one pass cannot cover new findings in another. Existing version 1 baselines remain supported for a single pass; adding multiple passes requires a newly created and reviewed baseline, preferably at a new path. A pooled version 1 baseline is rejected for multiple passes. Named-scope fixes and reports use the same approved baseline policy as explicit-file fixes and reports; selected checks retain their stricter behavior.
+
+Lint allowances identify a file, rule and normalized message, with count/value budgets within each pass. They do not fingerprint a unique code occurrence: replacing a finding with an indistinguishable one can reuse its allowance. Review the diff as well as the gate.
+
+The binding-aware Modularity rules now report function budgets as `modularity(max-top-level-functions)`, export budgets as `modularity(max-exports)`, and uncountable CommonJS syntax as `modularity(no-uncountable-exports)`. These findings formerly used `eslint-js(no-restricted-syntax)`. Existing numeric allowances are not migrated automatically; review actual findings when upgrading. Uncountable syntax remains blocking under both old and new identities. Overload signatures and merged declarations share the budget for their distinct public name, and locally bound `module`, `exports`, `Object` or `Reflect` do not imply CommonJS globals.
 
 `quality:doctor` uses Oxlint's own file discovery and the package-owned native TypeScript **7.0.2** CLI to inspect project membership for explicitly type-aware passes. Native compiler inspection handles JSONC, inherited configs, explicit `files`, imported source files, project references and include patterns. Invalid configurations are reported separately from uncovered files. Inspection is lazy, caches each project within a run, and does not emit JavaScript, build info, traces or profiles. It uses no legacy TypeScript JavaScript compiler API.
 

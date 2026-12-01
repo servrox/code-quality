@@ -1,6 +1,6 @@
 import { format, lint } from "./analysis.mjs";
 import type { Config, LintPass } from "./config-types.mjs";
-import { selectLintPasses } from "./lint-settings.mjs";
+import { lintPassTypeAware, selectLintPasses } from "./lint-settings.mjs";
 import { installedTool } from "./process.mjs";
 import { entryFor } from "./suite.mjs";
 import { supportedFormatFiles, supportedLintFiles } from "./supported-files.mjs";
@@ -31,12 +31,12 @@ const prepare = (
   selected: string[]
 ): PreparedTool => {
   const files = [...new Set(selected)];
+  const entry = entryFor(name, peers);
 
-  if (name === "lint" && "typeAware" in gate && gate.typeAware === true) {
+  if (name === "lint" && lintPassTypeAware(root, entry, gate)) {
     installedTool("oxlint-tsgolint", peers["oxlint-tsgolint"]);
   }
 
-  const entry = entryFor(name, peers);
   const runner = runners[name];
 
   const writable = new Set(

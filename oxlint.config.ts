@@ -1,9 +1,10 @@
 import { defineConfig } from "oxlint";
 
+import { coreCompatibility } from "./oxlint/anti-slop.mjs";
 import core from "./oxlint/core.mjs";
 
 export default defineConfig({
-  extends: [core],
+  extends: [core, coreCompatibility],
   env: { node: true, browser: false },
   overrides: [
     {

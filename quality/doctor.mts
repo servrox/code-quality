@@ -54,9 +54,9 @@ export const doctor = (
         return { name, status: "exception", ...gate.exception };
       }
 
-      entryFor(name, peers);
+      const entry = entryFor(name, peers);
 
-      if (name === "lint" && lintTypeAware(config)) {
+      if (name === "lint" && lintTypeAware(root, entry, config)) {
         installedTool("oxlint-tsgolint", peers["oxlint-tsgolint"]);
       }
 

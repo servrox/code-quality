@@ -103,6 +103,37 @@ void test("unselected type-aware passes do not block checks or post-fix validati
   assert.equal(read("src/index.mjs"), needsFormat);
 });
 
+void test("native type-aware options require the peer only for selected passes and doctor", (context) => {
+  const { root, configure, json, write, read, run } = fixture(context);
+  const installation = withoutTypePeer(root);
+  write("typed/index.ts", "export const value: number = 1;\n");
+  json("extra.json", { options: { typeAware: true } });
+  configure({
+    roots: ["src", "typed"],
+    lint: {
+      passes: [
+        { config: "lint.json", roots: ["src"] },
+        { config: "extra.json", roots: ["typed"] },
+      ],
+    },
+  });
+
+  const doctor = run(["doctor", "--json"], installation);
+  assert.equal(lintGate(doctor.stdout).status, "blocked", doctor.stdout);
+  assert.match(lintGate(doctor.stdout).error ?? "", /Install the oxlint-tsgolint peer/u);
+  const check = run(["check", "--json", "--", "src/index.mjs"], installation);
+  assert.equal(check.status, 0, check.stdout || check.stderr);
+  const typed = run(["check", "--json", "--", "typed/index.ts"], installation);
+  assert.equal(typed.status, 1, typed.stdout || typed.stderr);
+  assert.match(lintGate(typed.stdout).error ?? "", /Install the oxlint-tsgolint peer/u);
+  const needsFormat = "export const value=1;\n";
+  write("src/index.mjs", needsFormat);
+  const mixed = run(["fix", "--", "src/index.mjs", "typed"], installation);
+  assert.equal(mixed.status, 1, mixed.stdout || mixed.stderr);
+  assert.match(mixed.stderr, /Install the oxlint-tsgolint peer/u);
+  assert.equal(read("src/index.mjs"), needsFormat);
+});
+
 void test("an ignored multipass scope still reports no supported files", (context) => {
   const { configure, json, run } = fixture(context);
   for (const file of ["lint.json", "extra.json", "fmt.json"]) {

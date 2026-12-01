@@ -34,12 +34,35 @@ const knipReportSchema = z.object({
   ),
 });
 
-const baselineSchema = z.object({
-  version: z.literal(1),
-  entries: z.record(z.string(), z.array(z.number().nonnegative())),
-});
-
 const identitySchema = z.tuple([z.string(), z.string(), z.string()]);
+
+export const unclassifiedLintRule = "oxlint(unclassified-diagnostic)";
+
+// Tool configuration failures and diagnostics without a rule cannot be code debt.
+const lintFailures = new Map([
+  [unclassifiedLintRule, "unclassified Oxlint diagnostics"],
+  ["typescript(tsconfig-error)", "Oxlint configuration failures"],
+]);
+
+const baselineSchema = z
+  .object({
+    version: z.literal(1),
+    entries: z.record(z.string(), z.array(z.number().nonnegative())),
+  })
+  .superRefine((baseline, context) => {
+    for (const key of Object.keys(baseline.entries)) {
+      const [file, rule, message] = identitySchema.parse(JSON.parse(key));
+      const failure = lintFailures.get(rule);
+
+      if (failure !== undefined) {
+        context.addIssue({
+          code: "custom",
+          message: `Remove ${failure} entries before using a baseline: ${file}: ${message}`,
+          path: ["entries", key],
+        });
+      }
+    }
+  });
 
 // Uncountable syntax must be fixed or explicitly scoped in config, never grandfathered.
 const countableSyntaxMessages = new Set([
@@ -119,8 +142,6 @@ export const normalizeKnip = (
   return [...findings, ...normalizeKnipHints(configurationHints, configFile)];
 };
 
-export const unclassifiedLintRule = "oxlint(unclassified-diagnostic)";
-
 const knipHintSchema = z.object({
   type: z.string().min(1),
   identifier: z.string().min(1),
@@ -143,20 +164,21 @@ const normalizeKnipHints = (input: unknown, file: string): Finding[] =>
 const isUncountableSyntax = (finding: Finding) =>
   finding.rule === "modularity(no-reexports)" ||
   finding.rule === "modularity(no-pass-through-exports)" ||
+  finding.rule === "modularity(no-uncountable-exports)" ||
   (finding.rule === "eslint-js(no-restricted-syntax)" &&
     !countableSyntaxMessages.has(finding.message));
 
 const isAlwaysBlocking = (finding: Finding) =>
-  finding.rule === unclassifiedLintRule || isUncountableSyntax(finding);
+  lintFailures.has(finding.rule) || isUncountableSyntax(finding);
 
 export const createBaseline = (findings: readonly Finding[]): z.output<typeof baselineSchema> => {
   const entries: Record<string, number[]> = {};
 
   for (const finding of findings) {
-    if (finding.rule === unclassifiedLintRule) {
-      throw new Error(
-        `Resolve unclassified Oxlint diagnostics before baselining: ${finding.file}: ${finding.message}`
-      );
+    const failure = lintFailures.get(finding.rule);
+
+    if (failure !== undefined) {
+      throw new Error(`Resolve ${failure} before baselining: ${finding.file}: ${finding.message}`);
     }
 
     if (isUncountableSyntax(finding)) {

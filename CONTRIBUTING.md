@@ -26,6 +26,8 @@ The [security policy](SECURITY.md) describes private reporting.
 3. Open **Staged Packages** on npm and match the version and stage ID to the staging run summary. Run `npm stage download <stage-id>` and `sha256sum <downloaded-tarball>` to match the archive to the SHA-256 in the summary. Approve with 2FA. If a run fails after submission, check the staged list before retrying the same run.
 4. Confirm `npm view @servrox/code-quality dist-tags.latest` matches the approved version. In a fresh project, run the README quickstart with that exact version in place of `latest`, confirm the installed version with `pnpm list @servrox/code-quality --depth 0`, and check the banner on npm. Create GitHub release `vVERSION` at the staging run's verified commit with the changelog entry as its notes. On the merged release PR, replace `autorelease: pending` with `autorelease: tagged`. Run **Prepare release PR** manually if more commits have landed since staging.
 
+If npm publication succeeded but the GitHub release is missing, recover that release before preparing the next version. Match the published tarball's SHA-256 to the successful staging run and use that run's verified commit as the tag target. The current `main` may already contain later fixes with the same manifest version; it is not evidence of the original publishing commit. Restore the release notes from the verified revision, then complete the label and workflow steps above. Publish later source changes under a new version.
+
 ### Replace a rejected candidate
 
 1. Cancel any queued or active staging run for the candidate. Reject its entry in **Staged Packages** if one exists. A version already approved on npm requires a new release for further fixes.

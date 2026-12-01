@@ -4,6 +4,7 @@ export interface GraphConfig {
 
 export interface DuplicateConfig {
   ignore: string[];
+  artifactIgnore?: string[];
   threshold?: number;
 }
 

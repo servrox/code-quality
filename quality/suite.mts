@@ -8,7 +8,7 @@ import { gateNames, verifyPath } from "./config.mjs";
 import { extensionChecks, verifyExtensions } from "./extensions.mjs";
 import { architecture, deadcode, duplicates } from "./graphs.mjs";
 import { findLintRegressions } from "./lint-baseline.mjs";
-import { selectLintPasses } from "./lint-settings.mjs";
+import { lintPassTypeAware, selectLintPasses } from "./lint-settings.mjs";
 import type { Manifest } from "./manifest.mjs";
 import { readJson } from "./manifest.mjs";
 import type { Measurement } from "./measurement-types.mjs";
@@ -90,7 +90,7 @@ export const measure = (name: Gate, scan: Scan): Measurement => {
   const measureLint = () => {
     const selected = selectLintPasses(config, targets, (roots, file) => covers(root, roots, file));
 
-    if (selected.some(({ pass }) => pass.typeAware === true)) {
+    if (selected.some(({ pass }) => lintPassTypeAware(root, entry, pass))) {
       installedTool("oxlint-tsgolint", peers["oxlint-tsgolint"]);
     }
 

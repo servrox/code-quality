@@ -114,6 +114,35 @@ void test("malformed reports and unclassified diagnostics fail closed", () => {
   assert.throws(() => findRegressions([], { version: 1, entries: { invalid: [-1] } }));
 });
 
+void test("analyzer configuration failures cannot be baseline debt", () => {
+  const [failure] = findings(
+    diagnostic("Invalid tsconfig", "typescript(tsconfig-error)", "tsconfig.json")
+  );
+
+  assert.throws(() => createBaseline([failure]), /configuration.*before baselining/u);
+  assert.deepEqual(findRegressions([failure], createBaseline([])), [{ ...failure, allowed: 0 }]);
+});
+
+void test("existing baselines cannot conceal analyzer failures even without current findings", () => {
+  for (const code of ["typescript(tsconfig-error)", "oxlint(unclassified-diagnostic)"]) {
+    const [failure] = findings(diagnostic("Analyzer failed", code, "tsconfig.json"));
+    const key = JSON.stringify([failure.file, failure.rule, failure.message]);
+    const baseline = { version: 1, entries: { [key]: [100] } };
+
+    assert.throws(() => findRegressions([], baseline), /before using.*baseline/u);
+    assert.throws(() => findRegressions([failure], baseline), /before using.*baseline/u);
+  }
+});
+
+void test("ordinary TypeScript code findings remain baselineable", () => {
+  const items = findings(
+    diagnostic("Promises must be awaited.", "typescript(no-floating-promises)"),
+    diagnostic("Unsafe assignment of an any value.", "typescript(no-unsafe-assignment)")
+  );
+
+  assert.deepEqual(findRegressions(items, createBaseline(items)), []);
+});
+
 void test("depth and nested callback budgets compare their numbers", () => {
   for (const [code, before, improved, worsened] of [
     [
