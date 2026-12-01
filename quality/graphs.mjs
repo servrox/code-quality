@@ -17,7 +17,7 @@ import { readJson, runTool, toolError } from "./process.mjs";
 /** @typedef {{ files: string[], baseline?: string }} DuplicateSelection */
 /** @typedef {DuplicateSelection & { capture?: boolean }} DuplicateScan */
 
-const reporter = import.meta.filename;
+const reporter = fileURLToPath(new URL("knip-reporter.mjs", import.meta.url));
 
 const architecturePreset = fileURLToPath(
   new URL("../dependency-cruiser/core.cjs", import.meta.url)
@@ -31,6 +31,18 @@ const defaultArchitectureExclude = readFileSync(new URL("default.ignore", import
 
 const checkedFiles = z.object({
   processed: z.number().int().positive("Knip processed no source files."),
+  configFilePath: z.string().min(1).optional(),
+  configurationHints: z
+    .array(
+      z.object({
+        type: z.string().min(1),
+        identifier: z.string().min(1),
+        filePath: z.string().min(1).optional(),
+        workspaceName: z.string().min(1).optional(),
+        reason: z.string().min(1).optional(),
+      })
+    )
+    .default([]),
 });
 
 const violation = z.object({
@@ -66,13 +78,6 @@ const duplicateReport = z.object({
   ),
 });
 
-/** Knip's built-in JSON reporter omits the number of processed files.
- *  @param {{ counters: { processed: number }, write: (output: string) => void }} result - The custom Knip reporter context.
- */
-export default function reportCoverage({ counters, write }) {
-  write(JSON.stringify({ processed: counters.processed }));
-}
-
 /** @param {string} root @param {string} entry @param {GraphConfig} gate */
 export const deadcode = (root, entry, gate) => {
   const directory = mkdtempSync(path.join(tmpdir(), "quality-knip-"));
@@ -95,8 +100,14 @@ export const deadcode = (root, entry, gate) => {
       throw toolError("Knip", result);
     }
 
-    const findings = normalizeKnip(readJson(issues));
-    const { processed } = checkedFiles.parse(JSON.parse(z.string().parse(result.stdout)));
+    const coverage = checkedFiles.parse(JSON.parse(z.string().parse(result.stdout)));
+
+    const findings = normalizeKnip(readJson(issues), {
+      configurationHints: coverage.configurationHints,
+      configFile: coverage.configFilePath ?? gate.config ?? "package.json",
+    });
+
+    const { processed } = coverage;
 
     if (result.status !== 0 && findings.length === 0) {
       throw toolError("Knip", result);

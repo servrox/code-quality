@@ -17,7 +17,7 @@ const usage = `Usage: code-quality <command>
   check [--scope NAME | -- FILE...]  Run the full suite, or lint and format a selection.
   changed [--base REF] [-- PATHSPEC...]  Check changed files using Git.
   report [--json] [--scope NAME | -- FILE...]  Report results and regressions.
-  fix -- FILE...                     Safely lint-fix and format explicit maintained files.
+  fix (--scope NAME | -- FILE...)    Safely lint-fix and format a named scope or explicit files.
   doctor                             Verify the setup, tools and paths.
   setup|repair [--apply]             Preview or write the standard manifest entries.
   baseline create|prune GATE         Write a reviewed baseline for lint, deadcode, duplicates or architecture.`;
@@ -41,7 +41,7 @@ const runBaseline = (root, config, paths) => {
     gateName,
     mode,
     entry,
-    measure: () => measure(gateName, { root, config, entry, targets }),
+    measure: () => measure(gateName, { root, config, entry, targets, peers }),
   });
 
   console.log(`${result.mode}: ${result.path}`);
@@ -58,7 +58,8 @@ const runQuality = ({ root, config, manifest }, command) => {
     fixFiles({ root, config, peers, targets });
   }
 
-  const allowSelectedBaseline = paths.length > 0 && (mode === "fix" || mode === "report");
+  const allowSelectedBaseline =
+    (paths.length > 0 || scope !== undefined) && (mode === "fix" || mode === "report");
 
   const gates = checkSuite({
     root,

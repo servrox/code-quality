@@ -6,7 +6,11 @@ import { format, lint } from "./analysis.mjs";
 import { gateNames, verifyPath } from "./config.mjs";
 import { extensionChecks, verifyExtensions } from "./extensions.mjs";
 import { architecture, deadcode, duplicates } from "./graphs.mjs";
-import { installedTool, readJson } from "./process.mjs";
+import { findLintRegressions } from "./lint-baseline.mjs";
+import { selectLintPasses } from "./lint-settings.mjs";
+import { readJson } from "./manifest.mjs";
+import { installedTool } from "./process.mjs";
+import { covers } from "./targets.mjs";
 
 /** @typedef {import("./config.mjs").Config} Config */
 /** @typedef {import("./targets.mjs").Targets} Targets */
@@ -15,7 +19,7 @@ import { installedTool, readJson } from "./process.mjs";
 /** @typedef {typeof gateNames[number]} Gate */
 /** @typedef {Record<string, string>} Peers */
 /** @typedef {{root: string, config: Config, peers: Peers, targets: Targets, manifest: Manifest, options?: {allowSelectedBaseline?: boolean}}} Suite */
-/** @typedef {{findings: Finding[], regressions?: (Finding | string)[], checked?: number}} Measurement */
+/** @typedef {{findings: Finding[], regressions?: (Finding | string)[], checked?: number, passes?: import("./lint-baseline.mjs").PassMeasurement[], stdout?: string}} Measurement */
 
 const tools = {
   lint: "oxlint",
@@ -44,7 +48,7 @@ export const baselinePath = (root, gate) =>
     ? undefined
     : path.join(root, verifyPath(root, gate.baseline, "baseline"));
 
-/** @typedef {{root:string, config:Config, entry:string, targets:Targets}} Scan */
+/** @typedef {{root:string, config:Config, entry:string, targets:Targets, peers:Peers}} Scan */
 
 /** @param {Scan} scan - Effective path settings. @param {"deadcode" | "architecture"} name - Graph check. */
 const scanGraph = ({ root, config, entry }, name) => {
@@ -63,11 +67,31 @@ const scanGraph = ({ root, config, entry }, name) => {
 
 /** @param {Gate} name - Shared check. @param {Scan} scan - Effective invocation. @returns {Measurement} */
 export const measure = (name, scan) => {
-  const { root, config, entry, targets } = scan;
+  const { root, config, entry, targets, peers } = scan;
+
+  const measureLint = () => {
+    const selected = selectLintPasses(config, targets, (roots, file) => covers(root, roots, file));
+
+    if (selected.some(({ pass }) => pass.typeAware === true)) {
+      installedTool("oxlint-tsgolint", peers["oxlint-tsgolint"]);
+    }
+
+    const passes = selected.map(({ id, pass, files }) => ({
+      id,
+      ...lint(root, entry, pass, { files, partial: !targets.full }),
+    }));
+
+    const coverage =
+      config.lint.passes.length === 1
+        ? { checked: passes[0]?.checked ?? 0 }
+        : { stdout: passes.map(({ id, checked }) => `${id}: ${checked} checked`).join("\n") };
+
+    return { findings: passes.flatMap(({ findings }) => findings), passes, ...coverage };
+  };
 
   switch (name) {
     case "lint": {
-      return lint(root, entry, config.lint, { files: targets.lint, partial: !targets.full });
+      return measureLint();
     }
 
     case "format": {
@@ -114,26 +138,31 @@ const evaluate = (report, file) => {
     return { ...report, regressions, status: "baseline" };
   }
 
-  return { ...report, regressions, status: report.checked === 0 ? "no-files" : "passed" };
+  const empty =
+    report.passes === undefined
+      ? report.checked === 0
+      : report.passes.every(({ checked }) => checked === 0);
+
+  return { ...report, regressions, status: empty ? "no-files" : "passed" };
 };
 
 /** @param {Gate} name - Shared check. @param {Suite} invocation - Effective suite settings. */
 const executeGate = (name, { root, config, peers, targets, options }) => {
   const gate = config[name];
 
-  if (gate.exception !== undefined) {
+  if ("exception" in gate && gate.exception !== undefined) {
     return { name, status: "exception", ...gate.exception };
   }
 
   const entry = entryFor(name, peers);
 
-  if (name === "lint" && config.lint.typeAware === true) {
-    installedTool("oxlint-tsgolint", peers["oxlint-tsgolint"]);
-  }
-
-  const report = measure(name, { root, config, entry, targets });
+  const report = measure(name, { root, config, entry, targets, peers });
   const useBaseline = targets.full || options?.allowSelectedBaseline === true;
   const file = useBaseline ? baselinePath(root, gate) : undefined;
+
+  if (name === "lint" && file !== undefined) {
+    report.regressions = findLintRegressions(report, readJson(file), config.lint);
+  }
 
   return { name, ...evaluate(report, file) };
 };
