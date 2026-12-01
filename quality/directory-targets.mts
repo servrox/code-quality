@@ -12,24 +12,47 @@ import type { Targets } from "./targets.mjs";
 
 type Covers = (sources: string[], file: string) => boolean;
 
+interface Discovery {
+  root: string;
+  mode: string;
+  errors: NonNullable<Targets["errors"]>;
+}
+
 const excludedDirectories = new Set(
   readFileSync(new URL("default.ignore", import.meta.url), "utf-8")
     .trim()
-    .split("\n")
+    .split(/\r?\n/u)
     .map((pattern) => pattern.slice(0, -1))
 );
 
-const maintainedDirectory = (directory: string, sources: string[], covers: Covers) =>
-  !directory.split(path.sep).some((part) => excludedDirectories.has(part)) &&
-  (covers(sources, directory) || sources.some((source) => covers([directory], source)));
+const maintainedDirectory = (directory: string, config: Config, covers: Covers) => {
+  const parts = directory.split(path.sep);
 
-const directoryFiles = (root: string, directory: string, sources: string[], covers: Covers) => {
+  // Do not turn dependency or VCS trees into explicit file operands.
+  if (parts.includes("node_modules") || parts.includes(".git")) {
+    return false;
+  }
+
+  return [...config.lint.passes, config.format].some((gate) => {
+    const sources = gate.roots ?? config.roots;
+
+    const included =
+      covers(sources, directory) || sources.some((source) => covers([directory], source));
+
+    return (
+      included &&
+      (gate.config !== undefined || !parts.some((part) => excludedDirectories.has(part)))
+    );
+  });
+};
+
+const directoryFiles = (root: string, directory: string, config: Config, covers: Covers) => {
   const pending = [directory];
-
+  const sources = [...lintRoots(config), ...(config.format.roots ?? config.roots)];
   const files: string[] = [];
 
   for (const current of pending) {
-    if (!maintainedDirectory(current, sources, covers)) {
+    if (!maintainedDirectory(current, config, covers)) {
       continue;
     }
 
@@ -47,19 +70,20 @@ const directoryFiles = (root: string, directory: string, sources: string[], cove
   return regularFiles(root, files);
 };
 
-const explicitSelection = (root: string, sources: string[], input: string, covers: Covers) => {
+const explicitSelection = (root: string, config: Config, input: string, covers: Covers) => {
   if (input === "") {
     throw new Error("Expected a non-empty source path.");
   }
 
   const file = verifyPath(root, input);
   const directory = lstatSync(path.join(root, file)).isDirectory();
+  const sources = [...lintRoots(config), ...(config.format.roots ?? config.roots)];
 
   if (!directory && !covers(sources, file)) {
     throw new Error(`Outside maintained source coverage: ${file}`);
   }
 
-  const files = directory ? directoryFiles(root, file, sources, covers) : [file];
+  const files = directory ? directoryFiles(root, file, config, covers) : [file];
 
   if (files.length === 0) {
     throw new Error(`No maintained files matched directory: ${input}`);
@@ -94,23 +118,59 @@ const supportedFiles = (
     : supportedFormatFiles(root, entry, gate, files);
 };
 
+const discoverSupported = (
+  discovery: Discovery,
+  name: "lint" | "format",
+  gate: LintPass | Config["format"],
+  files: string[]
+) => {
+  try {
+    return supportedFiles(discovery.root, name, gate, files);
+  } catch (error) {
+    if (discovery.mode === "fix") {
+      throw error;
+    }
+
+    discovery.errors.push({ name, error: error instanceof Error ? error.message : String(error) });
+
+    return [];
+  }
+};
+
+const validateDirectories = (
+  directories: { input: string; files: string[] }[],
+  lint: Set<string>,
+  format: Set<string>,
+  errors: Discovery["errors"]
+) => {
+  if (errors.length > 0) {
+    return;
+  }
+
+  for (const { input, files } of directories) {
+    if (!files.some((file) => lint.has(file) || format.has(file))) {
+      throw new Error(`No supported files matched directory: ${input}`);
+    }
+  }
+};
+
 export const selectExplicitTargets = (
   root: string,
   config: Config,
-  paths: string[],
+  { mode, paths }: { mode: string; paths: string[] },
   covers: Covers
 ): Targets => {
   const lintSources = lintRoots(config);
   const formatSources = config.format.roots ?? config.roots;
-  const sources = [...lintSources, ...formatSources];
-  const selections = paths.map((input) => explicitSelection(root, sources, input, covers));
+  const selections = paths.map((input) => explicitSelection(root, config, input, covers));
   const directories = selections.filter((selection) => selection.directory);
   const descendants = [...new Set(directories.flatMap(({ files }) => files))].toSorted();
+  const discovery: Discovery = { root, mode, errors: [] };
 
   const lintFiles = new Set(
     config.lint.passes.flatMap((pass) =>
-      supportedFiles(
-        root,
+      discoverSupported(
+        discovery,
         "lint",
         pass,
         descendants.filter((file) => covers(pass.roots ?? config.roots, file))
@@ -119,19 +179,15 @@ export const selectExplicitTargets = (
   );
 
   const formatFiles = new Set(
-    supportedFiles(
-      root,
+    discoverSupported(
+      discovery,
       "format",
       config.format,
       descendants.filter((file) => covers(formatSources, file))
     )
   );
 
-  for (const { input, files } of directories) {
-    if (!files.some((file) => lintFiles.has(file) || formatFiles.has(file))) {
-      throw new Error(`No supported files matched directory: ${input}`);
-    }
-  }
+  validateDirectories(directories, lintFiles, formatFiles, discovery.errors);
 
   // Explicit files retain the strict fix preflight even when also reached through a directory.
   const explicit = selections
@@ -146,5 +202,6 @@ export const selectExplicitTargets = (
       ...new Set([...formatFiles, ...explicit.filter((file) => covers(formatSources, file))]),
     ].toSorted(),
     full: false,
+    ...(discovery.errors.length > 0 && { errors: discovery.errors }),
   };
 };

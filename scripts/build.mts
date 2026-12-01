@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { globSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -16,3 +17,17 @@ const outputs = globSync(
 for (const output of outputs) {
   rmSync(new URL(output, new URL("../", import.meta.url)));
 }
+
+// Let TypeScript's official launcher select the installed native compiler.
+const compiler = fileURLToPath(new URL("bin/tsc", import.meta.resolve("typescript/package.json")));
+
+const result = spawnSync(process.execPath, [compiler, "--project", "tsconfig.build.json"], {
+  cwd: root,
+  stdio: "inherit",
+});
+
+if (result.error) {
+  throw result.error;
+}
+
+process.exitCode = result.status ?? 1;

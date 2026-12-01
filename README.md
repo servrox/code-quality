@@ -86,7 +86,7 @@ pnpm run quality:fix -- src/orders/ tests/orders.test.ts
 pnpm exec code-quality fix -- .
 ```
 
-Paths are relative to the repository root. Directories expand recursively within the configured lint and format roots; overlapping selections run each file once per applicable lint pass. Native ignores, supported extensions and formatter language associations still apply. Dependency/generated directories and symlink descendants are skipped. Missing paths, empty selections and directories with no supported, non-ignored files fail before edits. Explicit file targets retain their strict preflight. Fixes run all applicable lint passes and formatting, then recheck the selection. Coding skills can choose the target and invoke this shared command.
+Paths are relative to the repository root. Directories expand recursively within the configured lint and format roots; overlapping selections run each file once per applicable lint pass. Native ignores, supported extensions and formatter language associations still apply. Dependency/VCS directories and symlink descendants are skipped. Default discovery also excludes common generated directories; explicit tool configurations control whether directories such as `src/build` are maintained. Missing paths, empty selections and directories with no supported, non-ignored files fail before edits. Explicit file targets retain their strict preflight. Fixes run all applicable lint passes and formatting, then recheck the selection. Coding skills can choose the target and invoke this shared command.
 
 Oxlint findings without source positions remain visible. File diagnostics without a rule code appear as `oxlint(unclassified-diagnostic)` and always fail the lint gate. Baselines cannot absorb them.
 

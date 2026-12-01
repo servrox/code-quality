@@ -12,6 +12,7 @@ export interface Targets {
   lint: string[];
   format: string[];
   full: boolean;
+  errors?: { name: "lint" | "format"; error: string }[];
 }
 
 interface Selection {
@@ -121,7 +122,7 @@ export const selectTargets = (root: string, config: Config, selection: Selection
   }
 
   if (scope === undefined) {
-    return selectExplicitTargets(root, config, paths, (sources, file) =>
+    return selectExplicitTargets(root, config, { mode, paths }, (sources, file) =>
       covers(root, sources, file)
     );
   }

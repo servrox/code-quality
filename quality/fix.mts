@@ -74,6 +74,10 @@ export const fixFiles = (workspace: {
 }): void => {
   const { root, config, targets } = workspace;
 
+  if (targets.errors !== undefined && targets.errors.length > 0) {
+    throw new Error(targets.errors.map(({ error }) => error).join("\n"));
+  }
+
   const selected = selectLintPasses(config, targets, (roots, file) => covers(root, roots, file));
   const lintTools = selected.map(({ pass, files }) => prepare("lint", pass, workspace, files));
 

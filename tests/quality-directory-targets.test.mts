@@ -125,9 +125,9 @@ void test("missing, empty, unsupported-only, and escaped directories fail before
   }
 });
 
-void test("repository selection prunes dependency, generated, and unmaintained directories before reading them", async (context) => {
-  const { root, configure, write } = fixture(context);
-  configure({ roots: ["."], lint: { config: "lint.json" } });
+void test("default directory selection prunes dependency, generated, and unmaintained directories before reading them", async (context) => {
+  const { root, write } = fixture(context);
+  rmSync(path.join(root, "code-quality.config.mjs"));
   const excluded = [
     "node_modules",
     ".git",
@@ -176,6 +176,29 @@ void test("repository selection prunes dependency, generated, and unmaintained d
     { mode: "check", paths: ["."] }
   );
   assert.deepEqual(maintained, { lint: ["src/index.mjs"], format: ["src/index.mjs"], full: false });
+});
+
+void test("custom configurations retain maintained build and generated directories", async (context) => {
+  const { root, json, write, read, run } = fixture(context);
+  json("lint.json", { ignorePatterns: ["src/generated/**"] });
+  for (const file of ["src/build/compile.mjs", "src/generated/schema.mjs"]) {
+    write(file, unformatted);
+  }
+  write("src/node_modules/ignored.mjs", unformatted);
+  write("src/.git/ignored.mjs", unformatted);
+  const targets = selectTargets(root, await loadConfig(root), { mode: "fix", paths: ["src"] });
+  assert.deepEqual(targets.lint, ["src/build/compile.mjs", "src/index.mjs"]);
+  assert.deepEqual(targets.format, [
+    "src/build/compile.mjs",
+    "src/generated/schema.mjs",
+    "src/index.mjs",
+  ]);
+  const result = run(["fix", "--", "src"]);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(read("src/build/compile.mjs"), formatted);
+  assert.equal(read("src/generated/schema.mjs"), formatted);
+  assert.equal(read("src/node_modules/ignored.mjs"), unformatted);
+  assert.equal(read("src/.git/ignored.mjs"), unformatted);
 });
 
 void test("directory targets honor each tool's ignore files and native extension associations", async (context) => {

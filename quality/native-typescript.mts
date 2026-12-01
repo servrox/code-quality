@@ -45,6 +45,8 @@ const inspectionOptions = [
   "false",
   "--extendedDiagnostics",
   "false",
+  "--traceResolution",
+  "false",
   "--generateTrace",
   "null",
   "--generateCpuProfile",

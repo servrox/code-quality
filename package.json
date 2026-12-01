@@ -96,10 +96,10 @@
     "test": "pnpm build && node --test tests/*.test.mjs",
     "test:package": "pnpm build && node scripts/check-package.mjs",
     "verify": "pnpm check && pnpm test && pnpm test:package",
-    "build": "node scripts/clean.mts && tsc --project tsconfig.build.json",
-    "prepack": "pnpm build",
+    "build": "node scripts/build.mts",
+    "prepack": "node scripts/build.mts",
     "typecheck": "tsc --noEmit",
-    "prepare": "pnpm build"
+    "prepare": "node scripts/build.mts"
   },
   "dependencies": {
     "eslint": "10.15.0",

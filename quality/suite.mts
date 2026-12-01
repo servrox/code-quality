@@ -204,6 +204,12 @@ export const checkSuite = (invocation: Suite): ReportGate[] => {
   const names: readonly Gate[] = targets.full ? gateNames : ["lint", "format"];
 
   const gates = names.map((name) => {
+    const error = targets.errors?.find((issue) => issue.name === name);
+
+    if (error !== undefined) {
+      return { ...error, status: "blocked" };
+    }
+
     const emptyLint = name === "lint" && targets.lint.length === 0;
     const emptyFormat = name === "format" && targets.format.length === 0;
 
