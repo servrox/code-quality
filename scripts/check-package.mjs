@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,38 +51,68 @@ try {
 
   const manifest = z
     .object({
+      dependencies: z.record(z.string(), z.string()),
       peerDependencies: z.record(z.string(), z.string()),
       devDependencies: z.record(z.string(), z.string()),
     })
     .parse(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf-8")));
 
-  const consumer = path.join(temporary, "consumer");
-  cpSync(new URL("../tests/consumer/", import.meta.url), consumer, { recursive: true });
-  writeFileSync(
-    path.join(consumer, "package.json"),
-    JSON.stringify({
-      name: "quality-package-consumer",
-      private: true,
-      type: "module",
-      packageManager: "pnpm@12.16.1",
-      devDependencies: {
-        ...manifest.peerDependencies,
-        "@servrox/code-quality": `file:${path.resolve(archive)}`,
-        "@types/node": manifest.devDependencies["@types/node"],
-        typescript: manifest.devDependencies.typescript,
-      },
-    })
-  );
+  for (const typescript of [manifest.dependencies.typescript, "7.0.2"]) {
+    const consumer = path.join(temporary, `consumer-${typescript}`);
+    cpSync(new URL("../tests/consumer/", import.meta.url), consumer, { recursive: true });
+    writeFileSync(
+      path.join(consumer, "package.json"),
+      JSON.stringify({
+        name: "quality-package-consumer",
+        private: true,
+        type: "module",
+        packageManager: "pnpm@12.16.1",
+        devDependencies: {
+          ...manifest.peerDependencies,
+          "@servrox/code-quality": `file:${path.resolve(archive)}`,
+          "@types/node": manifest.devDependencies["@types/node"],
+          typescript,
+        },
+      })
+    );
+    mkdirSync(path.join(consumer, "website"));
+    writeFileSync(
+      path.join(consumer, "website/package.json"),
+      JSON.stringify({
+        name: "quality-website-consumer",
+        private: true,
+        type: "module",
+        devDependencies: { typescript: manifest.dependencies.typescript },
+      })
+    );
+    writeFileSync(
+      path.join(consumer, "pnpm-workspace.yaml"),
+      JSON.stringify({
+        packages: ["website"],
+        verifyDepsBeforeRun: false,
+        packageExtensions: {
+          [`dependency-cruiser@${manifest.peerDependencies["dependency-cruiser"]}`]: {
+            dependencies: { typescript: manifest.dependencies.typescript },
+          },
+        },
+      })
+    );
 
-  run(["install", "--ignore-scripts", "--no-frozen-lockfile"], consumer);
-  run(["exec", "node", "smoke.mjs"], consumer);
-  run(["exec", "node", "architecture.mjs"], consumer);
-  run(["exec", "node", "--test", "check-cli.mjs"], consumer);
-  run(["exec", "code-quality-check", "--help"], consumer);
-  run(["exec", "code-quality-duplicates", "report", "--", "duplicate-scan.ts"], consumer);
-  run(["exec", "tsc", "--project", "tsconfig.json"], consumer);
-  run(["exec", "node", "suite.mjs"], consumer);
-  run(["exec", "node", "lint-passes.mjs"], consumer);
+    run(
+      ["install", "--ignore-scripts", "--no-frozen-lockfile", "--strict-peer-dependencies"],
+      consumer
+    );
+    run(["exec", "node", "smoke.mjs"], consumer);
+    run(["exec", "node", "architecture.mjs"], consumer);
+    run(["exec", "node", "--test", "check-cli.mjs"], consumer);
+    run(["exec", "code-quality-check", "--help"], consumer);
+    run(["exec", "code-quality-duplicates", "report", "--", "duplicate-scan.ts"], consumer);
+    run(["exec", "tsc", "--project", "tsconfig.json"], consumer);
+    run(["exec", "node", "suite.mjs"], consumer);
+    run(["exec", "node", "lint-passes.mjs"], consumer);
+    run(["exec", "node", "typescript-compat.mjs"], consumer);
+  }
+
   console.log("Packed consumer runtime and strict TypeScript checks passed.");
 } finally {
   rmSync(temporary, { recursive: true, force: true });

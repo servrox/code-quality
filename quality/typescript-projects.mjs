@@ -4,7 +4,6 @@ import path from "node:path";
 import { z } from "zod";
 
 import pkg from "../package.json" with { type: "json" };
-import { installedTool } from "./process.mjs";
 
 /** @typedef {typeof import("typescript")} TypeScript */
 /** @typedef {{ files: Set<string>, references: string[], broken: boolean }} Project */
@@ -13,7 +12,7 @@ import { installedTool } from "./process.mjs";
 const require = createRequire(import.meta.url);
 
 const compilerApi = z.object({
-  version: z.literal(pkg.peerDependencies.typescript),
+  version: z.literal(pkg.dependencies.typescript),
   createProgram: z.function(),
   getParsedCommandLineOfConfigFile: z.function(),
   getConfigFileParsingDiagnostics: z.function(),
@@ -25,11 +24,16 @@ const compilerApi = z.object({
 /** @type {z.ZodType<TypeScript>} */
 const compiler = z.custom((value) => compilerApi.safeParse(value).success);
 
-/** Load the optional compiler only when selected TypeScript files need project membership. */
+/** Load the package-owned compiler only when selected TypeScript files need project membership. */
 const loadTypeScript = () => {
-  installedTool("typescript", pkg.peerDependencies.typescript);
-
-  return compiler.parse(require("typescript"));
+  try {
+    return compiler.parse(require("typescript"));
+  } catch (error) {
+    throw new Error(
+      `Could not load ${pkg.name}'s internal TypeScript ${pkg.dependencies.typescript} compiler. Reinstall ${pkg.name}.`,
+      { cause: error }
+    );
+  }
 };
 
 /** @param {TypeScript} ts - Installed compiler. @param {string} file - Source path. */
