@@ -36,6 +36,7 @@ void test("lint preserves mixed diagnostics and treats absent coordinates as met
       filename: "source.ts",
       code: "eslint(no-debugger)",
       message: "Unexpected debugger",
+      help: "Remove the debugger statement",
       labels: [{ span: { line: 2, column: 1 } }],
     },
   ];
@@ -50,6 +51,8 @@ void test("lint preserves mixed diagnostics and treats absent coordinates as met
   assert.equal(findings[0].rawMessage, diagnostics[0].message);
   assert.equal(findings[0].location, undefined);
   assert.deepEqual(findings[1].location, { line: 2, column: 1 });
+  assert.equal(findings[1].help, diagnostics[1].help);
+  assert.equal(findings[1].message, diagnostics[1].message);
   assert.throws(() => createBaseline(findings), /unclassified Oxlint/u);
   const baseline = createBaseline(findings.slice(1));
   assert.deepEqual(
@@ -94,4 +97,13 @@ void test("a malformed tool payload still blocks lint", (context) => {
   const entry = path.join(cwd, "fake-oxlint.mjs");
   writeFileSync(entry, 'console.log("{}"); process.exitCode = 2;\n');
   assert.throws(() => lint(cwd, entry, {}, { files: ["source.ts"] }));
+});
+
+void test("native plugin initialization failures retain their actionable tool detail", (context) => {
+  const cwd = fixture(context);
+  const entry = fileURLToPath(new URL("bin/oxlint", import.meta.resolve("oxlint/package.json")));
+  writeFileSync(path.join(cwd, ".oxlintrc.json"), '{"jsPlugins":["./missing-plugin.mjs"]}\n');
+  writeFileSync(path.join(cwd, "source.mjs"), "export const value = 1;\n");
+
+  assert.throws(() => lint(cwd, entry, {}, { files: ["source.mjs"] }), /Failed to load JS plugin/u);
 });

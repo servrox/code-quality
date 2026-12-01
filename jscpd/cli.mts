@@ -18,6 +18,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 
 import preset from "./core.json" with { type: "json" };
+import { duplicateIgnores } from "./ignore-patterns.mjs";
 
 const usage =
   "Usage: code-quality-duplicates <check|report|update-baseline> " +
@@ -126,7 +127,7 @@ const runScan = ({ mode, roots, threshold, baseline, ignore }: Invocation, direc
 
   writeFileSync(
     config,
-    JSON.stringify({ ...defaults, threshold, baseline, ignore: [...defaults.ignore, ...ignore] })
+    JSON.stringify({ ...defaults, threshold, baseline, ignore: duplicateIgnores({ ignore }) })
   );
 
   const args = [resolveRunner(), "--config", config, "--fail-on-empty", "--no-tips"];

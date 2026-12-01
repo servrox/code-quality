@@ -11,7 +11,7 @@ import createRuntimeConfig from "@servrox/code-quality/dependency-cruiser/create
 import runtime from "@servrox/code-quality/dependency-cruiser/runtime";
 import duplicates from "@servrox/code-quality/jscpd" with { type: "json" };
 import format from "@servrox/code-quality/oxfmt";
-import antiSlop from "@servrox/code-quality/oxlint/anti-slop";
+import antiSlop, { coreCompatibility } from "@servrox/code-quality/oxlint/anti-slop";
 import core from "@servrox/code-quality/oxlint/core";
 import modularity, {
   functionRestrictions,
@@ -24,7 +24,7 @@ import type { IConfiguration } from "dependency-cruiser";
 import type { OxfmtConfig } from "oxfmt";
 import type { OxlintConfig } from "oxlint";
 
-const presets: OxlintConfig[] = [core, strict, modularity, antiSlop, react, playwright];
+const presets: OxlintConfig[] = [core, strict, modularity, antiSlop, coreCompatibility, react, playwright];
 const formatter: OxfmtConfig = format;
 const graph: IConfiguration = { ...architecture, forbidden: [...runtime.forbidden] };
 const generatedGraphs: IConfiguration[] = [

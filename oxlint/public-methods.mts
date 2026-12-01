@@ -26,6 +26,14 @@ type Member = Extract<
   static?: boolean;
 };
 
+interface PublicMember {
+  key: Node;
+  value: Node | null | undefined;
+  computed: boolean;
+  static: boolean;
+  accessor: boolean;
+}
+
 const memberTypes: ReadonlySet<string> = new Set<Member["type"]>([
   "Property",
   "MethodDefinition",
@@ -55,8 +63,56 @@ const isPublic = (member: Member) =>
   member.kind !== "constructor" &&
   member.declare !== true;
 
-const isCallable = (member: Member, source: Context["sourceCode"]) => {
-  if (member.type === "AccessorProperty") {
+const parameterMembers = (member: Member): PublicMember[] => {
+  if (member.type !== "MethodDefinition" || !isFunction(member.value)) {
+    return [];
+  }
+
+  return member.value.params.flatMap((parameter) => {
+    if (
+      parameter.type !== "TSParameterProperty" ||
+      ["private", "protected"].includes(parameter.accessibility ?? "public") ||
+      parameter.parameter.type !== "AssignmentPattern" ||
+      parameter.parameter.left.type !== "Identifier"
+    ) {
+      return [];
+    }
+
+    return [
+      {
+        key: parameter.parameter.left,
+        value: parameter.parameter.right,
+        computed: false,
+        static: false,
+        accessor: false,
+      },
+    ];
+  });
+};
+
+const publicMembers = (node: Node): PublicMember[] =>
+  membersOf(node)
+    .filter(isMember)
+    .flatMap((member) => {
+      if (member.kind === "constructor") {
+        return parameterMembers(member);
+      }
+
+      return isPublic(member)
+        ? [
+            {
+              key: member.key,
+              value: member.value,
+              computed: member.computed,
+              static: member.static === true,
+              accessor: member.type === "AccessorProperty",
+            },
+          ]
+        : [];
+    });
+
+const isCallable = (member: PublicMember, source: Context["sourceCode"]) => {
+  if (member.accessor) {
     return true;
   }
 
@@ -65,7 +121,7 @@ const isCallable = (member: Member, source: Context["sourceCode"]) => {
   return value !== null && value !== undefined && isFunction(value);
 };
 
-const publicKey = (member: Member): string | null | undefined => {
+const publicKey = (member: PublicMember): string | null | undefined => {
   const key = unwrapExpression(member.key);
 
   if (!key) {
@@ -90,11 +146,11 @@ const publicKey = (member: Member): string | null | undefined => {
 const reportExcess = (node: Node, context: Context, max: number) => {
   const seen = new Set();
 
-  const members = membersOf(node).filter(isMember).filter(isPublic);
+  const members = publicMembers(node);
 
   for (const member of members.filter((candidate) => isCallable(candidate, context.sourceCode))) {
     const key = publicKey(member);
-    const identity = `${member.static === true ? "static" : "instance"}:${key}`;
+    const identity = `${member.static ? "static" : "instance"}:${key}`;
 
     if (key === null || seen.has(identity)) {
       continue;
@@ -103,7 +159,7 @@ const reportExcess = (node: Node, context: Context, max: number) => {
     seen.add(identity);
 
     if (seen.size > max) {
-      context.report({ node: member.key ?? member, messageId: "excessMethod", data: { max } });
+      context.report({ node: member.key, messageId: "excessMethod", data: { max } });
     }
   }
 };

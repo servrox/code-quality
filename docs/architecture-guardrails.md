@@ -93,7 +93,9 @@ Keep the existing runtime-cycle architecture configuration. Add a root script:
 
 Add that script to the existing `code-quality.config.mjs`:
 
-When Core and the architecture policies live in separate Oxlint configs, register both passes. In this example `oxlint.config.ts` extends Core, while `oxlint.policy.config.mjs` extends Strict, Modularity and Anti-Slop. The first pass enables type-aware checks; the policy pass runs the architecture rules. Keep intentional facade exceptions in the pass that enables each corresponding rule.
+Prefer one Oxlint config extending Core, Strict, Modularity and Anti-Slop in that order. When Core and the architecture policies need separate configs, register both passes and apply `coreCompatibility` from `@servrox/code-quality/oxlint/anti-slop` after Core in `oxlint.config.ts`. Anti-Slop's overrides in another pass cannot disable conflicting Core rules. The policy config still extends Strict, Modularity and Anti-Slop. See the [complete split-pass wiring](../README.md#configure-the-full-suite).
+
+In this example the Core pass enables type-aware checks; the policy pass runs the architecture rules. Keep intentional facade exceptions in the pass that enables each corresponding rule.
 
 ```js
 export default {
@@ -170,7 +172,23 @@ const entrypointOverride = {
 
 When the installed Modularity preset also provides the deep-module rules, add both `"modularity/no-reexports": "off"` and `"modularity/no-pass-through-exports": "off"` to that same exact-file override. The second exception permits an intentional stable forwarding function; the first permits a forwarded binding. Do not add unknown plugin rules to versions that do not provide them.
 
-Keep the ordinary function, export and public-method budgets. If a specific package entrypoint needs more exports, separately use `functionRestrictions` from `@servrox/code-quality/oxlint/modularity` as that file's `eslint-js/no-restricted-syntax` options to retain its function restrictions. Avoid broad `**/index.ts` exceptions: naming a file `index.ts` does not establish a public interface. The graph continues to reject private imports even where a deliberate entrypoint has a lint exception.
+Keep the ordinary function, export and public-method budgets. If a specific package entrypoint needs more exports, retain `functionRestrictions` from `@servrox/code-quality/oxlint/modularity` as that file's `eslint-js/no-restricted-syntax` options and explicitly disable `modularity/max-exports` for that file:
+
+```ts
+import { functionRestrictions } from "@servrox/code-quality/oxlint/modularity";
+
+// Add to the overrides of a configuration that extends Modularity.
+const exportBudgetException = {
+  files: ["src/orders/api.ts"],
+  rules: {
+    "eslint-js/no-restricted-syntax": ["error", ...functionRestrictions],
+    "modularity/max-exports": "off",
+    "modularity/no-reexports": "off",
+  },
+};
+```
+
+The inherited `modularity/max-top-level-functions` rule remains enabled. Add `"modularity/no-uncountable-exports": "off"` only if that exact entrypoint deliberately needs broader CommonJS export syntax. For earlier releases without these plugin rules, use that release's documented override contract. Avoid broad `**/index.ts` exceptions: naming a file `index.ts` does not establish a public interface. The graph continues to reject private imports even where a deliberate entrypoint has a lint exception.
 
 ## What still needs architecture review
 

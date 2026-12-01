@@ -2,7 +2,6 @@ import { lstatSync } from "node:fs";
 import path from "node:path";
 
 import type { Config as QualityConfig } from "./config-types.mjs";
-import { lintTypeAware } from "./lint-settings.mjs";
 import { typeScriptFiles } from "./typescript-files.mjs";
 import { inspectProjects } from "./typescript-projects.mjs";
 
@@ -50,10 +49,6 @@ const groupProjects = (root: string, files: string[]) => {
 };
 
 export const typeAwareCoverage = (root: string, config: Config): string[] => {
-  if (!lintTypeAware(config)) {
-    return [];
-  }
-
   try {
     const { projects, lines } = groupProjects(root, typeScriptFiles(root, config));
 

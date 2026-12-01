@@ -5,7 +5,7 @@ import { regularFiles } from "../check/git-files.mjs";
 import pkg from "../package.json" with { type: "json" };
 import type { Config, LintPass } from "./config-types.mjs";
 import { verifyPath } from "./config.mjs";
-import { lintRoots } from "./lint-settings.mjs";
+import { lintPassTypeAware, lintRoots } from "./lint-settings.mjs";
 import { installedTool } from "./process.mjs";
 import { supportedFormatFiles, supportedLintFiles } from "./supported-files.mjs";
 import type { Targets } from "./targets.mjs";
@@ -104,10 +104,6 @@ const supportedFiles = (
     return [];
   }
 
-  if (name === "lint" && "typeAware" in gate && gate.typeAware === true) {
-    installedTool("oxlint-tsgolint", pkg.peerDependencies["oxlint-tsgolint"]);
-  }
-
   const tool = name === "lint" ? "oxlint" : "oxfmt";
   const entry = installedTool(tool, pkg.peerDependencies[tool]);
 
@@ -115,9 +111,16 @@ const supportedFiles = (
     throw new Error(`Missing installed executable for ${tool}`);
   }
 
-  return name === "lint"
-    ? supportedLintFiles(root, entry, gate, files)
-    : supportedFormatFiles(root, entry, gate, files);
+  const supported =
+    name === "lint"
+      ? supportedLintFiles(root, entry, gate, files)
+      : supportedFormatFiles(root, entry, gate, files);
+
+  if (name === "lint" && supported.length > 0 && lintPassTypeAware(root, entry, gate)) {
+    installedTool("oxlint-tsgolint", pkg.peerDependencies["oxlint-tsgolint"]);
+  }
+
+  return supported;
 };
 
 const discoverSupported = (

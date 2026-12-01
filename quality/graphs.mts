@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 import duplicatePreset from "../jscpd/core.json" with { type: "json" };
+import { duplicateIgnores } from "../jscpd/ignore-patterns.mjs";
 import { normalizeKnip } from "../src/baseline.mjs";
 import { verifyPath } from "./config.mjs";
 import { duplicateBaseline } from "./duplicate-baseline.mjs";
@@ -222,7 +223,7 @@ const scanDuplicates = (
     JSON.stringify({
       ...duplicatePreset,
       threshold,
-      ignore: [...duplicatePreset.ignore, ...gate.ignore],
+      ignore: duplicateIgnores(gate),
       reporters: ["json"],
     })
   );

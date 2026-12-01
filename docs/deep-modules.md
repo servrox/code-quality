@@ -47,7 +47,7 @@ The rule recognizes a sole `if/else` or conditional expression, optionally insid
 
 ### Public method budgets
 
-The method budget applies to callable members, not data-transfer fields. Inline implementations and immutable local aliases of functions count. Class constructors, private/protected members and static blocks do not consume it. A getter/setter pair for the same property consumes one slot; instance and static members are distinct keys within the class's total budget. Data objects can have more than five properties. The budget does not infer inherited methods, imported member callability, arbitrary mutations or a factory's eventual return value.
+The method budget applies to callable members, not data-transfer fields. Inline implementations and immutable local aliases of functions count. Public or readonly TypeScript parameter properties with these callable defaults count as instance members; plain constructor parameters and type-only signatures do not. Class constructors, private/protected members and static blocks do not consume it. A getter/setter pair for the same property consumes one slot; instance and static members are distinct keys within the class's total budget. Data objects can have more than five properties. The budget does not infer inherited methods, imported member callability, arbitrary mutations or a factory's eventual return value.
 
 Keep related private helpers inside a coherent module. The existing function/file/complexity limits remain maintenance budgets; they are not a measurement of depth. Do not scatter one concept across many files just to meet a number. Where the interface is small and the implementation is cohesive, a justified exact-file budget exception is preferable to exporting internal helpers or adding artificial abstraction layers. Do not measure depth by implementation-line/export ratios: padding code would improve the metric without helping a caller.
 
@@ -97,7 +97,7 @@ A stable module or package entrypoint can intentionally forward an internal impl
 }
 ```
 
-The first two entries cover the re-export restrictions from Core and Strict; the last two cover Modularity. Keep the other limits active. If an intentional package entrypoint needs a wider export budget, use the existing `functionRestrictions` recipe separately. Do not exempt every `index.ts` or turn off module checks project-wide. The declared public entrypoint takes precedence over advice to import an implementation directly: outside callers must stay on the permitted interface.
+The first two entries cover the re-export restrictions from Core and Strict; the last two cover Modularity. Keep the other limits active. If an intentional package entrypoint needs a wider export budget, also disable `modularity/max-exports` in that exact-file override. Keep `modularity/max-top-level-functions` enabled, and use `functionRestrictions` for its `eslint-js/no-restricted-syntax` options to retain the separate-function-binding restriction while allowing broader export syntax. See the [complete entrypoint recipe](architecture-guardrails.md#intentional-public-entrypoints). Do not exempt every `index.ts` or turn off module checks project-wide. The declared public entrypoint takes precedence over advice to import an implementation directly: outside callers must stay on the permitted interface.
 
 ## What the rest of the suite already enforces
 

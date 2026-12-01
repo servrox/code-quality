@@ -1,6 +1,7 @@
+import { lintFailure } from "../src/lint-failures.mjs";
 import { format, lint } from "./analysis.mjs";
 import type { Config, LintPass } from "./config-types.mjs";
-import { selectLintPasses } from "./lint-settings.mjs";
+import { lintPassTypeAware, selectLintPasses } from "./lint-settings.mjs";
 import { installedTool } from "./process.mjs";
 import { entryFor } from "./suite.mjs";
 import { supportedFormatFiles, supportedLintFiles } from "./supported-files.mjs";
@@ -18,6 +19,24 @@ interface PreparedTool {
 
 const runners = { format, lint };
 
+const verifyLintPreflight = ({ checked, findings }: ReturnType<typeof lint>, expected: number) => {
+  for (const finding of findings) {
+    const failure = lintFailure(finding.rule);
+
+    if (failure !== undefined) {
+      const detail = finding.help === undefined ? "" : `\n${finding.help}`;
+
+      throw new Error(
+        `Resolve ${failure} before fixing files: ${finding.file}: ${finding.rawMessage}${detail}`
+      );
+    }
+  }
+
+  if (checked !== expected) {
+    throw new Error(`Oxlint discovered ${expected} files, but preflight checked ${checked}.`);
+  }
+};
+
 const prepare = (
   name: ToolName,
   gate: LintPass | Config["format"],
@@ -31,12 +50,8 @@ const prepare = (
   selected: string[]
 ): PreparedTool => {
   const files = [...new Set(selected)];
-
-  if (name === "lint" && "typeAware" in gate && gate.typeAware === true) {
-    installedTool("oxlint-tsgolint", peers["oxlint-tsgolint"]);
-  }
-
   const entry = entryFor(name, peers);
+
   const runner = runners[name];
 
   const writable = new Set(
@@ -45,15 +60,13 @@ const prepare = (
       : supportedFormatFiles(root, entry, gate, files)
   );
 
+  if (name === "lint" && writable.size > 0 && lintPassTypeAware(root, entry, gate)) {
+    installedTool("oxlint-tsgolint", peers["oxlint-tsgolint"]);
+  }
+
   if (name === "lint") {
     // Discovery does not execute rules or load every plugin. Validate the entire pass before writes.
-    const { checked } = lint(root, entry, gate, { files, partial: true });
-
-    if (checked !== writable.size) {
-      throw new Error(
-        `Oxlint discovered ${writable.size} files, but preflight checked ${checked}.`
-      );
-    }
+    verifyLintPreflight(lint(root, entry, gate, { files, partial: true }), writable.size);
   }
 
   return {

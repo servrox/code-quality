@@ -36,7 +36,21 @@ export const isGlobalReference = (
 ): boolean =>
   node?.type === "Identifier" &&
   node.name === name &&
-  !(referenceFor(node, source)?.resolved?.defs ?? []).some(isValueDefinition);
+  !(referenceFor(node, source)?.resolved?.defs ?? []).some((definition) => {
+    if (!isValueDefinition(definition)) {
+      return false;
+    }
+
+    const declaration = definition.type === "Variable" ? definition.parent : definition.node;
+
+    if (!("declare" in declaration) || declaration.declare !== true) {
+      return true;
+    }
+
+    // Exported ambient variables become namespace/CommonJS property accesses.
+    // Ambient classes, functions and namespaces still leave global references in emitted code.
+    return definition.type === "Variable" && declaration.parent?.type === "ExportNamedDeclaration";
+  });
 
 const comesFromRequire = (expression: Node | null | undefined, source: SourceCode) => {
   const node = ownerExpression(expression);

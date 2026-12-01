@@ -67,3 +67,42 @@ void test("a missing pass partition grants no ordinary diagnostic allowance", ()
   const baseline = { version: 2, passes: { "first.json": { version: 1, entries: {} } } };
   assert.deepEqual(findLintRegressions(report, baseline, lint), [{ ...finding, allowed: 0 }]);
 });
+
+void test("doctor rejects stored analyzer failures in every lint partition", () => {
+  const key = '["tsconfig.json","typescript(tsconfig-error)","Invalid tsconfig"]';
+
+  assert.throws(
+    () =>
+      validateLintBaseline(
+        {
+          version: 2,
+          passes: {
+            "first.json": { version: 1, entries: {} },
+            "removed.json": { version: 1, entries: { [key]: [100] } },
+          },
+        },
+        lint
+      ),
+    /configuration.*baseline/u
+  );
+});
+
+void test("binding-aware uncountable export findings always block", () => {
+  const finding = {
+    file: "src/index.cjs",
+    rule: "modularity(no-uncountable-exports)",
+    message: "Export a statically countable object literal from CommonJS modules.",
+    value: 1,
+  };
+  const report = { passes: [{ id: "first.json", checked: 1, findings: [finding] }] };
+  const key = JSON.stringify([finding.file, finding.rule, finding.message]);
+  const baseline = {
+    version: 2,
+    passes: {
+      "first.json": { version: 1, entries: { [key]: [100] } },
+    },
+  };
+
+  assert.deepEqual(findLintRegressions(report, baseline, lint), [{ ...finding, allowed: 0 }]);
+  assert.throws(() => createLintBaseline(report, lint), /uncountable module syntax/u);
+});

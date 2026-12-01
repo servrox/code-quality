@@ -2,7 +2,13 @@ import { z } from "zod";
 
 import type { Finding } from "../src/baseline-types.mjs";
 
-const detailSchema = z.object({ file: z.string(), rule: z.string(), message: z.string() });
+const detailSchema = z.object({
+  file: z.string(),
+  rule: z.string(),
+  message: z.string(),
+  help: z.string().optional(),
+});
+
 const textSchema = z.string();
 
 const displayLimit = 40;
@@ -68,8 +74,12 @@ const printFinding = (finding: Finding | string) => {
   const parsed = detailSchema.safeParse(finding);
 
   if (parsed.success) {
-    const { file, rule, message } = parsed.data;
+    const { file, rule, message, help } = parsed.data;
     console.log(`  ${file} · ${rule} · ${message}`);
+
+    if (help !== undefined) {
+      console.log(`    ${help}`);
+    }
 
     return;
   }
