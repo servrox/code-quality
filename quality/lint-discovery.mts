@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import type { LintPass } from "./config-types.mjs";
-import { verifyPath } from "./config.mjs";
+import { localPath } from "./config.mjs";
 import { runTool, toolError } from "./process.mjs";
 
 const defaultIgnores = readFileSync(new URL("default.ignore", import.meta.url), "utf-8")
@@ -35,8 +35,15 @@ const discoveryArgs = (pass: LintPass, roots: string[]): string[] => {
 
 const discoveredPath = (root: string, file: string): string => {
   const relative = path.relative(root, path.resolve(root, file));
+  const candidate = localPath(root, relative);
 
-  return verifyPath(root, relative, "discovered lint file").split(path.sep).join("/");
+  // Read-only discovery must preserve the symlinks selected by native Oxlint so
+  // doctor can inspect their coverage. Writable target selection rejects them.
+  if (statSync(candidate, { throwIfNoEntry: false })?.isFile() !== true) {
+    throw new Error(`Missing or invalid discovered lint file: ${relative}`);
+  }
+
+  return relative.split(path.sep).join("/");
 };
 
 export const discoverLintFiles = (

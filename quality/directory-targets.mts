@@ -83,7 +83,9 @@ const explicitSelection = (root: string, config: Config, input: string, covers: 
     throw new Error(`Outside maintained source coverage: ${file}`);
   }
 
-  const files = directory ? directoryFiles(root, file, config, covers) : [file];
+  const files = directory
+    ? directoryFiles(root, file, config, covers)
+    : [file.split(path.sep).join("/")];
 
   if (files.length === 0) {
     throw new Error(`No maintained files matched directory: ${input}`);

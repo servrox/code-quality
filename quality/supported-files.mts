@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { format } from "./analysis.mjs";
+import { format, lint } from "./analysis.mjs";
 import type { Config, LintPass } from "./config-types.mjs";
 import { discoverLintFiles } from "./lint-discovery.mjs";
 
@@ -10,11 +10,26 @@ export const supportedLintFiles = (
   pass: LintPass,
   files: string[]
 ): string[] => {
-  const discovered = new Set(discoverLintFiles(root, entry, pass, files));
+  // Native discovery is line-delimited. Inspect exceptional literal paths through
+  // JSON instead, while retaining one batched discovery for ordinary filenames.
+  const lineBreakPaths = new Set(files.filter((file) => /[\r\n]/u.test(file)));
 
-  return [...new Set(files)].filter((file) =>
-    discovered.has(path.relative(root, path.resolve(root, file)).split(path.sep).join("/"))
+  const discovered = new Set(
+    discoverLintFiles(
+      root,
+      entry,
+      pass,
+      files.filter((file) => !lineBreakPaths.has(file))
+    )
   );
+
+  return [...new Set(files)].filter((file) => {
+    if (lineBreakPaths.has(file)) {
+      return lint(root, entry, pass, { files: [file], partial: true }).checked === 1;
+    }
+
+    return discovered.has(path.relative(root, path.resolve(root, file)).split(path.sep).join("/"));
+  });
 };
 
 const formatBatch = (
