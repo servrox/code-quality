@@ -7,7 +7,9 @@ pnpm install --frozen-lockfile
 pnpm verify
 ```
 
-For release automation changes, also run `node --test tests/release/*.test.mjs` with Bash, Git, and jq available. These tests execute the workflow guards against temporary Git histories and mock the external GitHub and npm responses. CI runs them on both supported Node versions.
+The source uses TypeScript 7.0.2 in strict mode. Edit `.mts`/`.cts` implementation files; `.mjs`/`.cjs` are ignored compiler outputs. `pnpm build` removes stale outputs before compiling, and `pnpm test` and `pnpm pack` build automatically. Public runtime paths remain unchanged. The package-owned native compiler does not change consumer compiler pins. Dependency Cruiser and SonarJS still carry a tool-local TS6 compatibility dependency; it is not the source compiler.
+
+For release automation changes, run `pnpm build`, then also run `node --test tests/release/*.test.mjs` with Bash, Git, and jq available. These tests execute the workflow guards against temporary Git histories and mock the external GitHub and npm responses. CI runs them on both supported Node versions.
 
 1. Open an issue for a new preset, rule, or dependency policy so maintainers can discuss its consumer impact with you.
 2. Submit a focused pull request with a Conventional Commit title. Explain which presets or consumers are affected and update the examples when behavior changes.

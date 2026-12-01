@@ -66,7 +66,7 @@ const lint = {
 
 Pass identities must be unique. Each pass defaults to its normalized config path; use an explicit `name` when reusing one config with different settings, or when its identity must survive a config-file rename. Reports retain each pass's coverage count. Selected checks and fixes require the type-aware peer only for participating passes.
 
-Use `scopes` to name repo-relative file globs for focused lint and format. Each pattern must select maintained source. Run `pnpm run quality:check --scope consultation` for a configured scope named `consultation`. Set `changedBase: "origin/main"` to use that branch's merge base with HEAD. An explicit `--base REF` compares against that ref.
+Named scopes come from the consumer-owned `scopes` map in `code-quality.config.mjs`; the default is an empty map. Setup does not invent scope names. Add them for recurring groups, such as a feature and its tests, or pass a directory directly for an ad hoc selection. Use `scopes` to name repo-relative file globs for focused lint and format. Each pattern must select maintained source. Run `pnpm run quality:check --scope consultation` for a configured scope named `consultation`. Set `changedBase: "origin/main"` to use that branch's merge base with HEAD. An explicit `--base REF` compares against that ref.
 
 For additional mandatory checks, put their existing root script names in `extensions`, for example `extensions: ["check:import-boundaries"]`. The suite runs each script with the owning package manager and propagates failure. Knip, duplicates or architecture can use `{ exception: { reason, owner, revisit } }` when a reviewed repo decision establishes a blocker or inapplicability. The report identifies the gap.
 
@@ -75,8 +75,18 @@ For additional mandatory checks, put their existing root script names in `extens
 | `quality:check` | All five tools and repo extensions, including source checkouts without Git |
 | `quality:check:changed` | Git-selected files through Oxlint and Oxfmt |
 | `quality:report` | Findings and coverage, including `--json` |
-| `quality:fix` | Apply supported fixes for explicit files (`-- FILE...`) or one named scope (`--scope NAME`) |
+| `quality:fix` | Apply supported fixes for files or recursive directories (`-- PATH...`) or one named scope (`--scope NAME`) |
 | `quality:doctor` | Check manifest scripts, tool peers and configured paths |
+
+`quality:fix` accepts complete directories and mixed selections:
+
+```sh
+pnpm run quality:fix -- src/
+pnpm run quality:fix -- src/orders/ tests/orders.test.ts
+pnpm exec code-quality fix -- .
+```
+
+Paths are relative to the repository root. Directories expand recursively within the configured lint and format roots; overlapping selections run each file once per applicable lint pass. Native ignores, supported extensions and formatter language associations still apply. Dependency/generated directories and symlink descendants are skipped. Missing paths, empty selections and directories with no supported, non-ignored files fail before edits. Explicit file targets retain their strict preflight. Fixes run all applicable lint passes and formatting, then recheck the selection. Coding skills can choose the target and invoke this shared command.
 
 Oxlint findings without source positions remain visible. File diagnostics without a rule code appear as `oxlint(unclassified-diagnostic)` and always fail the lint gate. Baselines cannot absorb them.
 
@@ -328,9 +338,11 @@ Use these helpers only for an explicitly approved migration exception.
 
 The quality CLI stores multi-pass lint baselines in a version 2 envelope, partitioned by pass identity. Allowances from one pass cannot cover new findings in another. Existing version 1 baselines remain supported for a single pass; adding multiple passes requires a newly created and reviewed baseline, preferably at a new path. A pooled version 1 baseline is rejected for multiple passes. Named-scope fixes and reports use the same approved baseline policy as explicit-file fixes and reports; selected checks retain their stricter behavior.
 
-`quality:doctor` uses Oxlint's own file discovery and a package-owned TypeScript 6.0.3 compiler API to inspect effective project membership for explicitly type-aware passes. This respects lint ignores, inherited configs, explicit `files`, imported source files, project references and TypeScript's include patterns. It reports invalid configurations separately from uncovered files. The compiler API is an exact internal dependency and is loaded only when selected TypeScript files need this analysis.
+`quality:doctor` uses Oxlint's own file discovery and the package-owned native TypeScript **7.0.2** CLI to inspect project membership for explicitly type-aware passes. Native compiler inspection handles JSONC, inherited configs, explicit `files`, imported source files, project references and include patterns. Invalid configurations are reported separately from uncovered files. Inspection is lazy, caches each project within a run, and does not emit JavaScript, build info, traces or profiles. It uses no legacy TypeScript JavaScript compiler API.
 
-The quality package has no TypeScript peer requirement. Consumers keep ownership of their compiler version: `setup` does not add or replace `typescript`, and a TypeScript 7 repository can retain a separate TypeScript 6 workspace for framework compatibility. Packed-consumer tests cover TypeScript 6.0.3 and native TypeScript 7.0.2, each with a website workspace pinned to 6.0.3, using strict peer validation. Doctor checks project membership; keep the repository's own compiler, framework diagnostics and production build checks. Dependency Cruiser's separate compiler-API requirement remains scoped to that tool as described above.
+The quality package has no TypeScript peer requirement. Consumers keep ownership of their compiler versions: `setup` does not add or replace `typescript`, including workspace-specific pins. Packed-consumer tests use TypeScript 7.0.2 for both the root and website workspace with strict peer validation. Doctor checks membership; keep the repository's own type checking, framework diagnostics and build checks.
+
+The repository source, build, doctor and consumer fixtures use TS7. Two upstream tools still require a tool-local legacy compiler: Dependency Cruiser 18.9.0 needs the TS6 compiler API on stable TS7.0, and SonarJS 4.2.3 declares `typescript >=5 <6.1.0`. Dependency Cruiser's native API support starts at TS7.1, currently beta. The existing pnpm `packageExtensions` supplies TS6 only to Dependency Cruiser; SonarJS installs its own dependency. These do not replace the repository's TS7 compiler. A completely TS6-free dependency tree requires compatible upstream releases or replacement checks that preserve runtime cycles, JSDoc/ambient type imports and the existing SonarJS rules. See [Dependency Cruiser's TS7 support](https://github.com/sverweij/dependency-cruiser/blob/main/doc/faq.md#q-does-dependency-cruiser-work-with-typescript-7-the-native-compiler) and [SonarJS's dependency manifest](https://registry.npmjs.org/eslint-plugin-sonarjs/4.2.3).
 
 Knip member and catalog identities retain their declared owner, for example `First["Unused"]`; an allowance for one enum, namespace or catalog cannot cover a same-named member in another. Export/type identities use the declaration's name: their reported namespace is a consumer-local import alias, so changing that alias does not change the budget.
 
@@ -355,12 +367,12 @@ pnpm verify
 
 `verify` runs:
 
-1. Core/type-aware lint, formatting and additional policy checks.
-2. TypeScript and exported-file checks.
+1. A clean TypeScript 7 build and strict source type checking.
+2. Core/type-aware lint, formatting, policy and exported-file checks.
 3. Real Oxlint contract/import fixtures, module-interface and dependency-direction fixtures, baseline tests and runtime-cycle regression tests.
 4. `pnpm pack`, installation outside the checkout, all runtime exports, actual ESLint/SonarJS/Anti-Slop plugin execution, a mandatory boundary extension through the full suite, Git-scoped lint and format checks, and strict consumer types.
 
-Implementation files are explicit TypeScript roots; sibling declaration files are excluded from glob discovery to prevent them from hiding JavaScript sources. Imported declarations remain type-checked, including the strict packed consumer.
+Maintained implementation, tooling and test helpers are TypeScript (`.mts` for ESM, `.cts` for CommonJS compatibility). `pnpm build` cleans generated outputs and compiles them with stable TypeScript 7.0.2. Runtime `.mjs`/`.cjs` paths and public exports remain stable. Generated JavaScript is ignored by git and source linting; the npm artifact contains compiled JavaScript, public declarations and runtime assets. It does not ship implementation TypeScript or require Node to strip types inside `node_modules`. Sibling declarations remain checked by the packed consumer. `pnpm test`, `test:package` and `prepack` build first; `prepare` also supports installation from a source checkout. Repository policy has narrow, documented exceptions for schema decoders that accept `unknown` and the raw JSON snapshots used to prevent concurrent baseline edits from being overwritten. Published consumer presets keep their existing rules.
 
 The install smoke test clears `NODE_PATH` and checks that source tests, development scripts and repository configs are absent from the installed package. CI uses pinned actions and runs on Node 24.15.0 and Node 26.
 

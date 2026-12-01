@@ -4,13 +4,18 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true,
-    "allowJs": true,
-    "checkJs": false,
-    "noEmit": true,
+    "noEmitOnError": true,
     "resolveJsonModule": true,
     "types": ["node"],
-    "skipLibCheck": false
+    "skipLibCheck": false,
+    "noEmit": true
   },
-  "include": ["*.config.ts", "*.config.mjs", "**/*.mjs", "**/*.cjs"],
-  "exclude": ["node_modules", "tests/consumer", "**/*.d.mts", "**/*.d.cts"]
+  "include": ["*.config.ts", "**/*.mts", "**/*.cts"],
+  "exclude": [
+    "node_modules",
+    "tests/consumer/types.ts",
+    "tests/consumer/types.cts",
+    "**/*.d.mts",
+    "**/*.d.cts"
+  ]
 }
