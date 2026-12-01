@@ -56,6 +56,53 @@ void test("type-only declarations do not hide CommonJS assignments or mutation h
   }
 });
 
+void test("ambient declarations do not shadow the CommonJS runtime globals", () => {
+  for (const [declaration, assignment] of [
+    ["declare const module: { exports: unknown };", "module.exports = api;"],
+    ["declare const exports: Record<string, unknown>;", "exports.name = 1;"],
+    ["declare const Object: { assign: Function };", "Object.assign(module.exports, api);"],
+    ["declare const Reflect: { set: Function };", 'Reflect.set(exports, "name", 1);'],
+    ["declare function Object(): unknown;", "Object.assign(module.exports, api);"],
+    ["declare class Reflect {}", 'Reflect.set(exports, "name", 1);'],
+    ["declare namespace module { let exports: unknown; }", "module.exports = api;"],
+    ["declare global { var module: { exports: unknown }; }", "module.exports = api;"],
+  ]) {
+    const source = `${declaration} ${assignment}`;
+    const findings = lintFixture(source, "source.cts");
+    assert.equal(findings.length, 1, source);
+    assert.equal(findings[0].rule, "modularity(no-uncountable-exports)");
+  }
+});
+
+void test("ambient CommonJS declarations retain export and function budgets", () => {
+  const declaration = "declare const module: { exports: unknown };";
+  const object = lintFixture(`${declaration} module.exports = { a, b, c, d, e, f };`);
+  assert.equal(object.filter(({ rule }) => rule === "modularity(max-exports)").length, 6);
+
+  const functions = Array.from(
+    { length: 8 },
+    (_, index) => `function local${index}() { return ${index}; }`
+  ).join("\n");
+  const ninth = lintFixture(`${declaration} ${functions} module.exports = () => 9;`);
+  assert.equal(
+    ninth.filter(({ rule }) => rule === "modularity(max-top-level-functions)").length,
+    1
+  );
+});
+
+void test("runtime bindings and exported ambient members still shadow globals", () => {
+  for (const source of [
+    "declare const module: unknown; function fill(module) { module.exports = api; }",
+    "export declare const module: { exports: unknown }; module.exports = api;",
+    "namespace Runtime { export declare const module: { exports: unknown }; module.exports = api; }",
+    "namespace Runtime { export declare const exports: Record<string, unknown>; exports.name = 1; }",
+    "namespace Runtime { export declare const Object: { assign: Function }; Object.assign(exports, api); }",
+    'namespace Runtime { export declare class Reflect {} Reflect.set(exports, "name", 1); }',
+  ]) {
+    assert.equal(lintFixture(source, "source.cts").length, 0, source);
+  }
+});
+
 void test("CommonJS casts retain the target binding for assignments and mutation helpers", () => {
   for (const source of [
     "(module as any).exports = api;",

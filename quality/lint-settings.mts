@@ -51,7 +51,13 @@ export const lintPassTypeAware = (
 
   const { options } = nativeSettings.parse(JSON.parse(result.stdout));
 
-  return options?.typeAware === true || options?.typeCheck === true;
+  if (options?.typeCheck === true && options.typeAware !== true) {
+    throw new Error(
+      "Oxlint type checking requires type-aware linting. Enable options.typeAware in the native config or typeAware in the lint pass."
+    );
+  }
+
+  return options?.typeAware === true;
 };
 
 export const lintTypeAware = (

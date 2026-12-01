@@ -1,6 +1,9 @@
 import { z } from "zod";
 
 import type { Finding } from "./baseline-types.mjs";
+import { lintFailure } from "./lint-failures.mjs";
+
+export { unclassifiedLintRule } from "./lint-failures.mjs";
 
 const diagnosticSchema = z.object({
   filename: z.string().min(1),
@@ -36,14 +39,6 @@ const knipReportSchema = z.object({
 
 const identitySchema = z.tuple([z.string(), z.string(), z.string()]);
 
-export const unclassifiedLintRule = "oxlint(unclassified-diagnostic)";
-
-// Tool configuration failures and diagnostics without a rule cannot be code debt.
-const lintFailures = new Map([
-  [unclassifiedLintRule, "unclassified Oxlint diagnostics"],
-  ["typescript(tsconfig-error)", "Oxlint configuration failures"],
-]);
-
 const baselineSchema = z
   .object({
     version: z.literal(1),
@@ -52,7 +47,7 @@ const baselineSchema = z
   .superRefine((baseline, context) => {
     for (const key of Object.keys(baseline.entries)) {
       const [file, rule, message] = identitySchema.parse(JSON.parse(key));
-      const failure = lintFailures.get(rule);
+      const failure = lintFailure(rule);
 
       if (failure !== undefined) {
         context.addIssue({
@@ -169,13 +164,13 @@ const isUncountableSyntax = (finding: Finding) =>
     !countableSyntaxMessages.has(finding.message));
 
 const isAlwaysBlocking = (finding: Finding) =>
-  lintFailures.has(finding.rule) || isUncountableSyntax(finding);
+  lintFailure(finding.rule) !== undefined || isUncountableSyntax(finding);
 
 export const createBaseline = (findings: readonly Finding[]): z.output<typeof baselineSchema> => {
   const entries: Record<string, number[]> = {};
 
   for (const finding of findings) {
-    const failure = lintFailures.get(finding.rule);
+    const failure = lintFailure(finding.rule);
 
     if (failure !== undefined) {
       throw new Error(`Resolve ${failure} before baselining: ${finding.file}: ${finding.message}`);
@@ -206,19 +201,24 @@ export const findRegressions = (
   input: unknown
 ): (Finding & { allowed: number })[] => {
   const baseline = baselineSchema.parse(input);
-  const actual = createBaseline(findings.filter((finding) => !isAlwaysBlocking(finding)));
+
+  const actual = Map.groupBy(
+    findings.filter((finding) => !isAlwaysBlocking(finding)),
+    (finding) => JSON.stringify([finding.file, finding.rule, finding.message])
+  );
 
   const regressions = findings.flatMap((finding) =>
     isAlwaysBlocking(finding) ? [{ ...finding, allowed: 0 }] : []
   );
 
-  for (const [key, values] of Object.entries(actual.entries)) {
+  for (const [key, occurrences] of [...actual].toSorted(([a], [b]) => a.localeCompare(b, "en"))) {
     const budget = (baseline.entries[key] ?? []).toSorted((a, b) => b - a);
-    const [file, rule, message] = identitySchema.parse(JSON.parse(key));
+    identitySchema.parse(JSON.parse(key));
+    const ordered = occurrences.toSorted((a, b) => b.value - a.value);
 
-    for (const [index, value] of values.entries()) {
-      if (index >= budget.length || value > budget[index]) {
-        regressions.push({ file, rule, message, value, allowed: budget[index] ?? 0 });
+    for (const [index, finding] of ordered.entries()) {
+      if (index >= budget.length || finding.value > budget[index]) {
+        regressions.push({ ...finding, allowed: budget[index] ?? 0 });
       }
     }
   }

@@ -1,3 +1,4 @@
+import { lintFailure } from "../src/lint-failures.mjs";
 import { format, lint } from "./analysis.mjs";
 import type { Config, LintPass } from "./config-types.mjs";
 import { lintPassTypeAware, selectLintPasses } from "./lint-settings.mjs";
@@ -17,6 +18,24 @@ interface PreparedTool {
 }
 
 const runners = { format, lint };
+
+const verifyLintPreflight = ({ checked, findings }: ReturnType<typeof lint>, expected: number) => {
+  for (const finding of findings) {
+    const failure = lintFailure(finding.rule);
+
+    if (failure !== undefined) {
+      const detail = finding.help === undefined ? "" : `\n${finding.help}`;
+
+      throw new Error(
+        `Resolve ${failure} before fixing files: ${finding.file}: ${finding.rawMessage}${detail}`
+      );
+    }
+  }
+
+  if (checked !== expected) {
+    throw new Error(`Oxlint discovered ${expected} files, but preflight checked ${checked}.`);
+  }
+};
 
 const prepare = (
   name: ToolName,
@@ -47,13 +66,7 @@ const prepare = (
 
   if (name === "lint") {
     // Discovery does not execute rules or load every plugin. Validate the entire pass before writes.
-    const { checked } = lint(root, entry, gate, { files, partial: true });
-
-    if (checked !== writable.size) {
-      throw new Error(
-        `Oxlint discovered ${writable.size} files, but preflight checked ${checked}.`
-      );
-    }
+    verifyLintPreflight(lint(root, entry, gate, { files, partial: true }), writable.size);
   }
 
   return {

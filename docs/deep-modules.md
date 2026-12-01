@@ -97,7 +97,7 @@ A stable module or package entrypoint can intentionally forward an internal impl
 }
 ```
 
-The first two entries cover the re-export restrictions from Core and Strict; the last two cover Modularity. Keep the other limits active. If an intentional package entrypoint needs a wider export budget, use the existing `functionRestrictions` recipe separately. Do not exempt every `index.ts` or turn off module checks project-wide. The declared public entrypoint takes precedence over advice to import an implementation directly: outside callers must stay on the permitted interface.
+The first two entries cover the re-export restrictions from Core and Strict; the last two cover Modularity. Keep the other limits active. If an intentional package entrypoint needs a wider export budget, also disable `modularity/max-exports` in that exact-file override. Keep `modularity/max-top-level-functions` enabled, and use `functionRestrictions` for its `eslint-js/no-restricted-syntax` options to retain the separate-function-binding restriction while allowing broader export syntax. See the [complete entrypoint recipe](architecture-guardrails.md#intentional-public-entrypoints). Do not exempt every `index.ts` or turn off module checks project-wide. The declared public entrypoint takes precedence over advice to import an implementation directly: outside callers must stay on the permitted interface.
 
 ## What the rest of the suite already enforces
 

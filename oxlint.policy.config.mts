@@ -39,6 +39,11 @@ export default {
       ],
       rules: { "modularity/no-reexports": "off" },
     },
+    {
+      // Preserve the established diagnostic constant at the declared public baseline entrypoint.
+      files: ["src/baseline.mts"],
+      rules: { "modularity/no-reexports": "off" },
+    },
   ],
   ignorePatterns: ["**/*.d.{ts,mts,cts}", "**/*.mjs", "**/*.cjs"],
 };

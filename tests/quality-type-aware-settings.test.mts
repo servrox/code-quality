@@ -10,7 +10,7 @@ void test("coverage follows native root and inherited type-aware options", (cont
     ".oxlintrc.json": { options: { typeAware: true } },
     "base.json": { options: { typeAware: true } },
     "inherited.json": { extends: ["./base.json"] },
-    "typecheck.json": { options: { typeCheck: true } },
+    "typecheck.json": { options: { typeAware: true, typeCheck: true } },
     "base.mjs": "export default { options: { typeAware: true } };\n",
     "inherited.mjs": "import base from './base.mjs'; export default { extends: [base] };\n",
     "tsconfig.json": { files: ["src/covered.ts"] },
@@ -80,4 +80,19 @@ void test("malformed inherited lint settings block coverage instead of silently 
   });
 
   assert.match(coverage({ passes: [{ config: "lint.json" }] }).join("\n"), /missing\.json/u);
+});
+
+void test("native type checking alone is rejected before inspecting TypeScript coverage", (context) => {
+  const { coverage } = coverageFixture(context, {
+    "typecheck.json": { options: { typeCheck: true } },
+    "disabled.json": { extends: ["./typecheck.json"], options: { typeAware: false } },
+    "src/outside.ts": source,
+  });
+
+  for (const config of ["typecheck.json", "disabled.json"]) {
+    assert.match(
+      coverage({ passes: [{ config }] }).join("\n"),
+      /type checking requires type-aware linting/u
+    );
+  }
 });

@@ -6,7 +6,8 @@ import { stripVTControlCharacters } from "node:util";
 import { z } from "zod";
 
 import type { Finding } from "../src/baseline-types.mjs";
-import { normalizeLint, unclassifiedLintRule } from "../src/baseline.mjs";
+import { normalizeLint } from "../src/baseline.mjs";
+import { unclassifiedLintRule } from "../src/lint-failures.mjs";
 import type { LintPass as LintGate, Config } from "./config-types.mjs";
 import { runTool, toolError } from "./process.mjs";
 
