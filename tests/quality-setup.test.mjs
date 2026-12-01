@@ -15,6 +15,7 @@ import { test } from "node:test";
 
 import { z } from "zod";
 
+import pkg from "../package.json" with { type: "json" };
 import { scripts, setup } from "../quality/setup.mjs";
 
 const provider = "@servrox/code-quality";
@@ -113,4 +114,30 @@ void test("refuses a stale manifest or a linked package.json", (t) => {
     /regular file/u
   );
   assert.equal(readFileSync(target, "utf-8"), linked.source);
+});
+
+void test("setup preserves a repository's pinned TypeScript 7 compiler", (t) => {
+  const manifest = {
+    name: "native-typescript-consumer",
+    scripts: { typecheck: "tsc --noEmit" },
+    devDependencies: { typescript: "7.0.2" },
+  };
+  const { root, file } = fixture(t, manifest);
+  const result = setup(root, { apply: true, peerDependencies: pkg.peerDependencies }, manifest);
+  const current = z.looseObject({}).parse(JSON.parse(readFileSync(file, "utf-8")));
+
+  assert.equal(result.devDependencies.typescript, undefined);
+  assert.deepEqual(current.devDependencies, {
+    ...manifest.devDependencies,
+    ...result.devDependencies,
+  });
+  assert.deepEqual(current.scripts, { ...manifest.scripts, ...result.scripts });
+});
+
+void test("setup does not choose a TypeScript compiler for a JavaScript repository", (t) => {
+  const manifest = { name: "javascript-consumer" };
+  const { root } = fixture(t, manifest);
+  const result = setup(root, { peerDependencies: pkg.peerDependencies }, manifest);
+
+  assert.equal(result.devDependencies.typescript, undefined);
 });
