@@ -166,6 +166,24 @@ void test("Knip members cannot borrow another namespace's allowance", () => {
   assert.equal(after[0]?.message, 'Second["Unused"]');
 });
 
+void test("Knip configuration hints are dead-code findings", () => {
+  const hints = normalizeKnip(
+    { files: [], issues: [] },
+    {
+      configurationHints: [
+        { type: "ignore", identifier: "src/used.ts", workspaceName: "app", reason: "no-issues" },
+      ],
+      configFile: "knip.json",
+    }
+  );
+
+  assert.equal(hints.length, 1);
+  assert.equal(hints[0]?.rule, "knip/ignore");
+  assert.equal(hints[0]?.file, "knip.json");
+  assert.equal(hints[0]?.message, "app src/used.ts (no-issues)");
+  assert.equal(findRegressions(hints, createBaseline([])).length, 1);
+});
+
 void test("Knip import aliases do not change exported symbol identities", () => {
   for (const rule of ["exports", "types", "nsExports", "nsTypes"]) {
     const before = normalizeKnip({

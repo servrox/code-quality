@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 
 import createBoundaryConfig from "@servrox/code-quality/dependency-cruiser/create-boundary-config";
 import manifest from "@servrox/code-quality/package.json" with { type: "json" };
-import modularity from "@servrox/code-quality/oxlint/modularity";
 import { normalizeLint } from "@servrox/code-quality/baseline";
 
 const root = path.resolve("boundary-project");
@@ -33,24 +32,23 @@ writeJson("package.json", {
 });
 writeJson("tsconfig.json", { compilerOptions: { verbatimModuleSyntax: true } });
 write("oxlint.config.mjs", `import core from "@servrox/code-quality/oxlint/core";
-import strict from "@servrox/code-quality/oxlint/strict";
+export default {
+  extends: [core],
+  overrides: [{ files: ["src/orders/api.ts"], rules: { "oxc/no-barrel-file": "off" } }],
+};
+`);
+write("oxlint.policy.config.mjs", `import strict from "@servrox/code-quality/oxlint/strict";
 import modularity from "@servrox/code-quality/oxlint/modularity";
 import antiSlop from "@servrox/code-quality/oxlint/anti-slop";
 
-const forwardingExceptions = Object.fromEntries(
-  ["modularity/no-reexports", "modularity/no-pass-through-exports"]
-    .filter((name) => Object.hasOwn(modularity.rules, name))
-    .map((name) => [name, "off"])
-);
-
 export default {
-  extends: [core, strict, modularity, antiSlop],
+  extends: [strict, modularity, antiSlop],
   overrides: [{
     files: ["src/orders/api.ts"],
     rules: {
-      "oxc/no-barrel-file": "off",
       "unicorn-js/no-useless-re-export": "off",
-      ...forwardingExceptions,
+      "modularity/no-reexports": "off",
+      "modularity/no-pass-through-exports": "off",
     },
   }],
 };
@@ -67,7 +65,10 @@ module.exports = { ...shared, options: { ...shared.options, tsConfig: { fileName
 `);
 write("code-quality.config.mjs", `export default ${JSON.stringify({
   roots: ["src"],
-  lint: { config: "oxlint.config.mjs" },
+  lint: { passes: [
+    { config: "oxlint.config.mjs", typeAware: true },
+    { config: "oxlint.policy.config.mjs" },
+  ] },
   format: { config: "oxfmt.json" },
   deadcode: { config: "knip.json" },
   duplicates: {},
@@ -137,6 +138,9 @@ export const checkout = (id: OrderId): Receipt => ({
   const report = JSON.parse(result.stdout);
   assert.equal(report.complete, typeEntry === "api", result.stderr || result.stdout);
   assert.ok(report.gates.filter(({ name }) => !name.startsWith("extension:")).every(({ status }) => status === "passed"), result.stdout);
+  const lint = report.gates.find(({ name }) => name === "lint");
+  assert.deepEqual(lint.passes.map(({ id }) => id), ["oxlint.config.mjs", "oxlint.policy.config.mjs"]);
+  assert.ok(lint.passes.every(({ checked }) => checked > 0), JSON.stringify(lint));
   const boundary = report.gates.find(({ name }) => name === "extension:quality:boundaries");
   const runtime = report.gates.find(({ name }) => name === "architecture");
   assert.equal(runtime.status, "passed", JSON.stringify(runtime));
@@ -152,31 +156,27 @@ const publicType = check("api");
 assert.equal(publicType.result.status, 0, publicType.result.stderr || publicType.result.stdout);
 assert.equal(publicType.boundary.status, "passed", JSON.stringify(publicType.boundary));
 
-const forwardingRules = ["no-reexports", "no-pass-through-exports"].filter(
-  (name) => Object.hasOwn(modularity.rules, "modularity/" + name)
-);
-if (forwardingRules.length > 0) {
-  const unapproved = "src/orders/unapproved.ts";
-  write(unapproved, `import { normalize } from "./private.ts";
+const forwardingRules = ["no-reexports", "no-pass-through-exports"];
+const unapproved = "src/orders/unapproved.ts";
+write(unapproved, `import { normalize } from "./private.ts";
 
 export const forward = (id: string): string => normalize(id);
 
 export type { OrderId } from "./private.ts";
 `);
-  try {
-    const oxlint = fileURLToPath(new URL("../bin/oxlint", import.meta.resolve("oxlint")));
-    const result = spawnSync(process.execPath,
-      [oxlint, "--config", "oxlint.config.mjs", "--format=json", unapproved],
-      { cwd: root, encoding: "utf-8", timeout: 15_000, maxBuffer: 1024 * 1024 });
-    assert.ifError(result.error);
-    assert.equal(result.status, 1, result.stderr || result.stdout);
-    const findings = normalizeLint(JSON.parse(result.stdout));
-    for (const rule of forwardingRules) {
-      assert.ok(findings.some(({ rule: name }) => name === "modularity(" + rule + ")"), result.stdout);
-    }
-    console.log("Installed deep-module facade exceptions stay exact-file scoped.");
-  } finally {
-    rmSync(path.join(root, unapproved));
+try {
+  const oxlint = fileURLToPath(new URL("../bin/oxlint", import.meta.resolve("oxlint")));
+  const result = spawnSync(process.execPath,
+    [oxlint, "--config", "oxlint.policy.config.mjs", "--format=json", unapproved],
+    { cwd: root, encoding: "utf-8", timeout: 15_000, maxBuffer: 1024 * 1024 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, result.stderr || result.stdout);
+  const findings = normalizeLint(JSON.parse(result.stdout));
+  for (const rule of forwardingRules) {
+    assert.ok(findings.some(({ rule: name }) => name === "modularity(" + rule + ")"), result.stdout);
   }
+  console.log("Installed deep-module facade exceptions stay exact-file scoped.");
+} finally {
+  rmSync(path.join(root, unapproved));
 }
-console.log("Packed boundaries and all lint presets allow the public facade and block private type imports.");
+console.log("Packed boundaries and both lint passes allow the public facade and block private type imports.");

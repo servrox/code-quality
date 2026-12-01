@@ -51,7 +51,20 @@ export default {
 };
 ```
 
-Set Knip's project and entrypoints to the actual workspace layout and import the shared Dependency Cruiser preset in the architecture config before adding local boundaries. Lint, format, duplicates and architecture accept their own `roots`. Lint and format accept `ignorePath`, `disableNestedConfig` and `threads`. Duplicate settings accept extra `ignore` patterns. Configure scope and tool settings without copying the shared presets.
+Set Knip's project and entrypoints to the actual workspace layout and import the shared Dependency Cruiser preset in the architecture config before adding local boundaries. Lint, format, duplicates and architecture accept their own `roots`. Lint and format accept `ignorePath`, `disableNestedConfig` and `threads`. A repository that needs more than one Oxlint config lists them in `lint.passes`. Each pass has its own config, type-aware setting, nested-config switch, roots, ignore path and thread count. Check, fix, report and the lint baseline include every pass. The single object remains the one-pass form. Duplicate settings accept extra `ignore` patterns. Configure scope and tool settings without copying the shared presets.
+
+For example, register a Core config and a separate Strict/Modularity/Anti-Slop policy config together:
+
+```js
+const lint = {
+  passes: [
+    { name: "core", config: "oxlint.config.ts", typeAware: true },
+    { name: "policy", config: "oxlint.policy.config.mjs" },
+  ],
+};
+```
+
+Pass identities must be unique. Each pass defaults to its normalized config path; use an explicit `name` when reusing one config with different settings, or when its identity must survive a config-file rename. Reports retain each pass's coverage count. Selected checks and fixes require the type-aware peer only for participating passes.
 
 Use `scopes` to name repo-relative file globs for focused lint and format. Each pattern must select maintained source. Run `pnpm run quality:check --scope consultation` for a configured scope named `consultation`. Set `changedBase: "origin/main"` to use that branch's merge base with HEAD. An explicit `--base REF` compares against that ref.
 
@@ -62,8 +75,10 @@ For additional mandatory checks, put their existing root script names in `extens
 | `quality:check` | All five tools and repo extensions, including source checkouts without Git |
 | `quality:check:changed` | Git-selected files through Oxlint and Oxfmt |
 | `quality:report` | Findings and coverage, including `--json` |
-| `quality:fix` | Apply supported fixes and recheck files listed after `--` |
+| `quality:fix` | Apply supported fixes for explicit files (`-- FILE...`) or one named scope (`--scope NAME`) |
 | `quality:doctor` | Check manifest scripts, tool peers and configured paths |
+
+Oxlint findings without source positions remain visible. File diagnostics without a rule code appear as `oxlint(unclassified-diagnostic)` and always fail the lint gate. Baselines cannot absorb them.
 
 Run the full check in required CI after a frozen install. Valid reports can include failing findings. Use `quality:check` for the blocking exit status.
 
@@ -165,7 +180,7 @@ export default defineConfig({
 });
 ```
 
-Use precise ignore patterns for generated artifacts. For package entrypoints declared in a manifest, an exact-file Oxlint override can retain `functionRestrictions` from `@servrox/code-quality/oxlint/modularity` as the `eslint-js/no-restricted-syntax` options. That keeps the function budget in those entrypoints while permitting their public export surface.
+Use precise ignore patterns for generated artifacts. For package entrypoints declared in a manifest, an exact-file Oxlint override can retain `functionRestrictions` from `@servrox/code-quality/oxlint/modularity` as the `eslint-js/no-restricted-syntax` options. That keeps the function budget in those entrypoints while permitting their public export surface. Set `modularity/no-reexports` to `off` in the same exact-file override when an entrypoint intentionally forwards exports.
 
 ### Set up with a coding agent
 
@@ -203,7 +218,7 @@ Choose the base explicitly for branch or PR comparisons. Checks that need a full
 | --- | --- |
 | `/oxlint/core` | Ultracite core |
 | `/oxlint/strict` | Complexity/size limits, explicit TypeScript export contracts, traceable module loads, selected Unicorn and SonarJS |
-| `/oxlint/modularity` | File length and syntax-based function/export budgets |
+| `/oxlint/modularity` | Function/export budgets, public method limits and shallow-interface checks |
 | `/oxlint/anti-slop` | Ultracite's bundled Anti-Slop |
 | `/oxlint/react` | Ultracite React rules |
 | `/oxlint/playwright` | Native Ultracite Playwright compatibility overrides |
@@ -282,6 +297,7 @@ A baseline-backed check defaults to 3% duplicated lines and fails on any new clo
 | Top-level function declarations/bindings                |       8 |
 | Explicit ESM exports                                    |       5 |
 | Properties in an inline CommonJS export object          |       5 |
+| Public callable members per exported class/object       |       5 |
 | Function lines, excluding comments and blank lines      |      50 |
 | Cyclomatic / cognitive complexity                       |  8 / 10 |
 | Block nesting / nested callbacks                        |   3 / 3 |
@@ -290,15 +306,29 @@ A baseline-backed check defaults to 3% duplicated lines and fails on any new clo
 
 Function counting recognizes declarations with bodies, direct arrow/function bindings, exported declarations, default functions and inline CommonJS export functions, including TypeScript `export =` functions. One direct `as`, `satisfies` or non-null wrapper is supported for bindings and ESM default expressions. Nested callbacks, methods, arbitrary aliases and factory-returned implementations are outside this syntax policy.
 
+The modularity preset requires imports from the module that owns the export. It rejects direct ESM re-exports and local export declarations that merely forward an imported binding. It applies regardless of the file name. Properties in `module.exports` and TypeScript `export =` objects also cannot forward imported bindings; the explicit CommonJS export-object rules still apply. TypeScript casts and optional property access do not exempt forwarded values. Local definitions and their TypeScript namespace aliases may be exported. Use a reviewed exact-file override for an intentional public package entrypoint.
+
 Value, type, default and namespace ESM exports count. Grouped declarations, specifier lists, destructuring and wildcard exports are marked outside explicit consumer-owned entrypoints. CommonJS supports inline export objects and functions in both `module.exports` and TypeScript `export =` forms; spreads, incremental assignments, indirect values and common mutation helpers are marked. Dot and literal bracket spellings of the configured mutation helpers are checked. Arbitrary runtime mutation is not inferred.
 
 These limits are policy choices. Each project must still review cohesion and intentional public API boundaries.
+
+### Deep-module architecture checks
+
+The Modularity preset also rejects exported pass-through functions and narrow boolean action selectors, and limits the public methods on exported classes and objects. These rules give coding agents immediate feedback on interface design. Meaningful adapters, boolean domain data and private implementations remain valid within the documented scopes.
+
+Use `createRuntimeConfig({ modules: [{ name: "orders", root: "src/orders", entrypoints: ["index.ts"] }] })` to prevent outside runtime imports of that module's internals. Declare the actual module roots in each consumer; the factory retains the existing runtime checks. Erased type-only imports are outside this runtime policy.
+
+See [Deep modules](https://github.com/servrox/code-quality/blob/main/docs/deep-modules.md) for rule examples, intentional public-entrypoint overrides, the existing rules that support this design, and the architectural questions that still need review. The file/function budgets remain unchanged; a smaller file is not evidence of a deeper module.
 
 ## Baseline helpers
 
 Use these helpers only for an explicitly approved migration exception.
 
-`normalizeLint` validates Oxlint JSON; `normalizeKnip` validates Knip 6 JSON. `createBaseline` groups findings by file, rule and normalized message. `findRegressions` compares the current values with committed allowances. Uncountable module syntax is reported with an allowance of zero alongside other regressions. Baseline creation rejects that syntax.
+`normalizeLint` validates Oxlint JSON; `normalizeKnip` validates Knip 6 JSON and accepts optional `{ configurationHints, configFile }` context. Configuration hints become findings, so an ignore or workspace pattern that matches nothing fails the dead-code gate. Existing one-argument calls remain valid. `createBaseline` groups findings by file, rule and normalized message. `findRegressions` compares the current values with committed allowances. Uncountable module syntax is reported with an allowance of zero alongside other regressions. Baseline creation rejects that syntax.
+
+The quality CLI stores multi-pass lint baselines in a version 2 envelope, partitioned by pass identity. Allowances from one pass cannot cover new findings in another. Existing version 1 baselines remain supported for a single pass; adding multiple passes requires a newly created and reviewed baseline, preferably at a new path. A pooled version 1 baseline is rejected for multiple passes. Named-scope fixes and reports use the same approved baseline policy as explicit-file fixes and reports; selected checks retain their stricter behavior.
+
+`quality:doctor` uses Oxlint's own file discovery and the TypeScript compiler's effective project membership for explicitly type-aware passes. This respects lint ignores, inherited configs, explicit `files`, imported source files, project references and TypeScript's include patterns. It reports invalid configurations separately from uncovered files. The exact `typescript` peer is optional and is loaded only when selected TypeScript files need this analysis; install the version declared in this package's peer dependencies when using that check.
 
 Knip member and catalog identities retain their declared owner, for example `First["Unused"]`; an allowance for one enum, namespace or catalog cannot cover a same-named member in another. Export/type identities use the declaration's name: their reported namespace is a consumer-local import alias, so changing that alias does not change the budget.
 

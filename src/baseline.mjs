@@ -85,8 +85,11 @@ export const normalizeLint = (input) => {
   });
 };
 
-/** @param {unknown} input - Input to validate or compare. @returns {Finding[]} */
-export const normalizeKnip = (input) => {
+/** @param {unknown} input - Knip's JSON issue report. @param {{configurationHints?: unknown, configFile?: string}} [options] - Optional configuration hints and their owning config. @returns {Finding[]} */
+export const normalizeKnip = (
+  input,
+  { configurationHints = [], configFile = "knip.json" } = {}
+) => {
   const report = knipReportSchema.parse(input);
   /** @type {Finding[]} */
   const findings = [];
@@ -110,13 +113,41 @@ export const normalizeKnip = (input) => {
     }
   }
 
-  return findings;
+  return [...findings, ...normalizeKnipHints(configurationHints, configFile)];
 };
+
+export const unclassifiedLintRule = "oxlint(unclassified-diagnostic)";
+
+const knipHintSchema = z.object({
+  type: z.string().min(1),
+  identifier: z.string().min(1),
+  filePath: z.string().min(1).optional(),
+  workspaceName: z.string().min(1).optional(),
+  reason: z.string().min(1).optional(),
+});
+
+/** @param {unknown} input - Knip configuration hints. @param {string} file - Consumer Knip config, or `knip.json` when discovery is native. @returns {Finding[]} */
+const normalizeKnipHints = (input, file) =>
+  z
+    .array(knipHintSchema)
+    .parse(input)
+    .map((hint) => ({
+      file: hint.filePath ?? file,
+      rule: `knip/${hint.type}`,
+      message: `${hint.workspaceName ?? "root"} ${hint.identifier}${hint.reason === undefined ? "" : ` (${hint.reason})`}`,
+      value: 1,
+    }));
 
 /** @param {Finding} finding - Diagnostic to classify for baseline eligibility. */
 const isUncountableSyntax = (finding) =>
-  finding.rule === "eslint-js(no-restricted-syntax)" &&
-  !countableSyntaxMessages.has(finding.message);
+  finding.rule === "modularity(no-reexports)" ||
+  finding.rule === "modularity(no-pass-through-exports)" ||
+  (finding.rule === "eslint-js(no-restricted-syntax)" &&
+    !countableSyntaxMessages.has(finding.message));
+
+/** @param {Finding} finding - Diagnostic requiring a source or configuration fix. */
+const isAlwaysBlocking = (finding) =>
+  finding.rule === unclassifiedLintRule || isUncountableSyntax(finding);
 
 /** @param {readonly Finding[]} findings - Input to validate or compare. */
 export const createBaseline = (findings) => {
@@ -124,6 +155,12 @@ export const createBaseline = (findings) => {
   const entries = {};
 
   for (const finding of findings) {
+    if (finding.rule === unclassifiedLintRule) {
+      throw new Error(
+        `Resolve unclassified Oxlint diagnostics before baselining: ${finding.file}: ${finding.message}`
+      );
+    }
+
     if (isUncountableSyntax(finding)) {
       throw new Error(
         `Resolve uncountable module syntax before baselining: ${finding.file}: ${finding.message}`
@@ -147,10 +184,10 @@ export const createBaseline = (findings) => {
 /** @param {readonly Finding[]} findings - Input to validate or compare. @param {unknown} input - Input to validate or compare. */
 export const findRegressions = (findings, input) => {
   const baseline = baselineSchema.parse(input);
-  const actual = createBaseline(findings.filter((finding) => !isUncountableSyntax(finding)));
+  const actual = createBaseline(findings.filter((finding) => !isAlwaysBlocking(finding)));
 
   const regressions = findings
-    .filter(isUncountableSyntax)
+    .filter(isAlwaysBlocking)
     .map((finding) => ({ ...finding, allowed: 0 }));
 
   for (const [key, values] of Object.entries(actual.entries)) {

@@ -93,10 +93,17 @@ Keep the existing runtime-cycle architecture configuration. Add a root script:
 
 Add that script to the existing `code-quality.config.mjs`:
 
+When Core and the architecture policies live in separate Oxlint configs, register both passes. In this example `oxlint.config.ts` extends Core, while `oxlint.policy.config.mjs` extends Strict, Modularity and Anti-Slop. The first pass enables type-aware checks; the policy pass runs the architecture rules. Keep intentional facade exceptions in the pass that enables each corresponding rule.
+
 ```js
 export default {
   roots: ["src", "test"],
-  lint: { config: "oxlint.config.ts", typeAware: true },
+  lint: {
+    passes: [
+      { config: "oxlint.config.ts", typeAware: true },
+      { config: "oxlint.policy.config.mjs" },
+    ],
+  },
   format: { config: "oxfmt.config.ts" },
   deadcode: { config: "knip.config.ts" },
   duplicates: {},
@@ -106,6 +113,8 @@ export default {
 ```
 
 Merge these entries into the existing scripts, configs and extension list. Use the real source and test roots in both the script and the quality config. The scan must include callers outside the declared modules, including separate test directories if they should obey public-interface restrictions. For example, scan `src test` when both exist.
+
+A single config extending every applicable preset can retain the original `lint: { config: "oxlint.config.ts", typeAware: true }` form. Multiple passes are useful when the configurations intentionally differ; every declared pass participates in check, report and scoped fixes. The source-boundary extension still runs as part of the full suite.
 
 `pnpm run quality:check` runs the boundary script and fails when it fails. The JSON report records it as `extension:quality:boundaries`, with the native diagnostics. This extension uses a zero-findings gate; the suite's architecture baseline does not suppress it. `quality:check:changed` checks only lint and format, so retain the full check in required CI and run it before handing over a feature.
 

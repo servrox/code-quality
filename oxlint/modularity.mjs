@@ -91,9 +91,17 @@ export const exportRestrictions = [
 
 export default {
   jsPlugins: [
+    {
+      name: "modularity",
+      specifier: fileURLToPath(new URL("modularity-plugin.mjs", import.meta.url)),
+    },
     { name: "eslint-js", specifier: fileURLToPath(import.meta.resolve("oxlint-plugin-eslint")) },
   ],
   rules: {
+    "modularity/no-reexports": "error",
+    "modularity/no-pass-through-exports": "error",
+    "modularity/no-boolean-selector": "error",
+    "modularity/max-public-methods": ["error", { max: 5 }],
     "max-lines": ["error", { max: 300, skipBlankLines: false, skipComments: false }],
     "eslint-js/no-restricted-syntax": ["error", ...functionRestrictions, ...exportRestrictions],
   },

@@ -116,6 +116,7 @@
     "oxfmt": "0.78.0",
     "oxlint": "1.93.0",
     "oxlint-tsgolint": "7.0.2007",
+    "typescript": "6.0.3",
     "ultracite": "8.2.1"
   },
   "peerDependenciesMeta": {
@@ -129,6 +130,9 @@
       "optional": true
     },
     "oxlint-tsgolint": {
+      "optional": true
+    },
+    "typescript": {
       "optional": true
     }
   },

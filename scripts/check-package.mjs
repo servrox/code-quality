@@ -74,6 +74,7 @@ try {
   run(["exec", "code-quality-duplicates", "report", "--", "duplicate-scan.ts"], consumer);
   run(["exec", "tsc", "--project", "tsconfig.json"], consumer);
   run(["exec", "node", "suite.mjs"], consumer);
+  run(["exec", "node", "lint-passes.mjs"], consumer);
   console.log("Packed consumer runtime and strict TypeScript checks passed.");
 } finally {
   rmSync(temporary, { recursive: true, force: true });

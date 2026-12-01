@@ -1,6 +1,7 @@
 const path = require("node:path");
 
 const core = require("./core.cjs");
+const createModuleBoundaryRules = require("./module-boundaries.cjs");
 
 /** @param {string} baseDir - Absolute directory used for graph paths. */
 const qualityPackagePaths = (baseDir) => {
@@ -19,8 +20,11 @@ const qualityPackagePaths = (baseDir) => {
   return paths;
 };
 
-/** @param {{ baseDir?: string }} [settings] - Consumer analysis root. */
-module.exports = function createRuntimeConfig({ baseDir = process.cwd() } = {}) {
+/**
+ * Protect runtime imports; erased type-only imports remain outside this preset.
+ * @param {{ baseDir?: string; modules?: readonly import("./module-boundaries.cjs").ModuleBoundary[] }} [settings] - Consumer root and optional explicit module boundaries.
+ */
+module.exports = function createRuntimeConfig({ baseDir = process.cwd(), modules = [] } = {}) {
   const resolvedBaseDir = path.resolve(baseDir);
 
   return {
@@ -49,6 +53,7 @@ module.exports = function createRuntimeConfig({ baseDir = process.cwd() } = {}) 
         from: {},
         to: { path: qualityPackagePaths(resolvedBaseDir) },
       },
+      ...createModuleBoundaryRules(modules, resolvedBaseDir),
     ],
   };
 };

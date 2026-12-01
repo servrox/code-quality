@@ -12,6 +12,16 @@ export default {
       files: ["quality/config.mjs", "check/tool-process.mjs", "scripts/check.mjs"],
       rules: { "import/no-dynamic-require": "off" },
     },
+    {
+      files: [
+        "oxlint/core.mjs",
+        "oxlint/react.mjs",
+        "oxlint/playwright.mjs",
+        "oxlint/anti-slop.mjs",
+        "dependency-cruiser/runtime.cjs",
+      ],
+      rules: { "modularity/no-reexports": "off" },
+    },
   ],
   ignorePatterns: ["**/*.d.{ts,mts,cts}"],
 };

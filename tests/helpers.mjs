@@ -9,8 +9,13 @@ import { normalizeLint } from "../src/baseline.mjs";
 const oxlintPackage = fileURLToPath(import.meta.resolve("oxlint/package.json"));
 const oxlint = path.join(path.dirname(oxlintPackage), "bin/oxlint");
 
-/** @param {string} source - Input to validate or compare. @param {string} filename - Input to validate or compare. @param {string} preset - Input to validate or compare. */
-export const lintFixture = (source, filename = "example.ts", preset = "modularity") => {
+/** @param {string} source - Input to validate or compare. @param {string} filename - Input to validate or compare. @param {string} preset - Input to validate or compare. @param {{ correctness?: "on" | "off" }} [options] - Category overrides. */
+export const lintFixture = (
+  source,
+  filename = "example.ts",
+  preset = "modularity",
+  options = {}
+) => {
   const directory = mkdtempSync(path.join(tmpdir(), "code-quality-"));
   const config = new URL(`../oxlint/${preset}.mjs`, import.meta.url).href;
 
@@ -21,7 +26,7 @@ export const lintFixture = (source, filename = "example.ts", preset = "modularit
     writeFileSync(
       path.join(directory, "oxlint.config.mjs"),
       `import preset from ${JSON.stringify(config)};\n` +
-        `export default { categories: { correctness: "off" }, extends: [preset] };\n`
+        `export default { ${options.correctness === "on" ? "" : 'categories: { correctness: "off" }, '}extends: [preset] };\n`
     );
 
     const result = spawnSync(

@@ -7,8 +7,6 @@ import { z } from "zod";
 
 import { readJson } from "./manifest.mjs";
 
-export { readJson } from "./manifest.mjs";
-
 const wrapper = fileURLToPath(new URL("../check/tool-process.mjs", import.meta.url));
 const packageName = z.object({ name: z.string() });
 
