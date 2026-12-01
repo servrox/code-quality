@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0](https://github.com/servrox/code-quality/compare/v0.3.1...v0.4.0) (2026-12-01)
+
+
+### Features
+
+* check every lint pass and report configuration gaps ([#19](https://github.com/servrox/code-quality/issues/19)) ([571aa84](https://github.com/servrox/code-quality/commit/571aa849f68559e530640d3d2483ff5ec081f993))
+* enforce deep-module interfaces and preserve Oxlint diagnostics ([#17](https://github.com/servrox/code-quality/issues/17)) ([a730642](https://github.com/servrox/code-quality/commit/a73064228d1bfc26044f85d06947d2d9469f99cc))
+* enforce module boundaries and explicit public contracts ([#18](https://github.com/servrox/code-quality/issues/18)) ([4f439c3](https://github.com/servrox/code-quality/commit/4f439c31a659022c0ef7457772c8c38c8aa666ae))
+
 ## [0.3.1](https://github.com/servrox/code-quality/compare/v0.3.0...v0.3.1) (2026-11-29)
 
 
