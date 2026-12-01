@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/servrox/code-quality/compare/v0.4.0...v0.5.0) (2026-12-01)
+
+
+### Features
+
+* support directory fixes and migrate source to TypeScript 7 ([#22](https://github.com/servrox/code-quality/issues/22)) ([31bc25f](https://github.com/servrox/code-quality/commit/31bc25fbaa794f4753dadb37248bb2582d70f90d))
+
+
+### Bug Fixes
+
+* close lint baseline gaps and correct policy coverage ([#23](https://github.com/servrox/code-quality/issues/23)) ([24abd2b](https://github.com/servrox/code-quality/commit/24abd2bcccf437d45062d062ad540d061ec39b8c))
+* isolate coverage compiler from consumer TypeScript ([#21](https://github.com/servrox/code-quality/issues/21)) ([f9a5b78](https://github.com/servrox/code-quality/commit/f9a5b78512184f827a23145143d2416ca33f68c0))
+
 ## [0.4.0](https://github.com/servrox/code-quality/compare/v0.3.1...v0.4.0) (2026-12-01)
 
 
