@@ -217,7 +217,7 @@ Choose the base explicitly for branch or PR comparisons. Checks that need a full
 | Export | Responsibility |
 | --- | --- |
 | `/oxlint/core` | Ultracite core |
-| `/oxlint/strict` | Native complexity/size rules, selected Unicorn and SonarJS |
+| `/oxlint/strict` | Complexity/size limits, explicit TypeScript export contracts, traceable module loads, selected Unicorn and SonarJS |
 | `/oxlint/modularity` | Function/export budgets, public method limits and shallow-interface checks |
 | `/oxlint/anti-slop` | Ultracite's bundled Anti-Slop |
 | `/oxlint/react` | Ultracite React rules |
@@ -227,6 +227,7 @@ Choose the base explicitly for branch or PR comparisons. Checks that need a full
 | `/dependency-cruiser` | Runtime-cycle policy and runtime resolution defaults |
 | `/dependency-cruiser/runtime` | Runtime cycles and invalid runtime imports |
 | `/dependency-cruiser/create-runtime-config` | Runtime policy bound to an explicit analysis directory |
+| `/dependency-cruiser/create-boundary-config` | Declared public module entrypoints and allowed dependencies, including type-only imports |
 | `/baseline` | Validated reports and non-increasing diagnostic budgets |
 | `/package.json` | Version and export metadata |
 
@@ -241,6 +242,14 @@ The opt-in runtime preset adds errors for unresolved imports, installed npm depe
 Dependency Cruiser 18.9.0 checks `package.json` import aliases such as `#foo` against the alias name instead of the mapped npm package. These aliases are excluded only from the declaration rule to avoid rejecting valid imports. The consumer must validate the mapped packages' manifest declarations. Unresolved aliases and aliases importing quality tooling still fail their respective rules.
 
 Runtime-cycle analysis excludes erased type-only imports **before** detecting cycles. Filtering a reported cycle afterwards can miss a runtime cycle when shorter type-only cycles overlap it. Supply the project's actual TypeScript configuration: the graph follows its emit semantics. For native TypeScript type-stripping runtimes, use `verbatimModuleSyntax: true` so unused value imports remain runtime edges.
+
+### Enforce module interfaces and dependency direction
+
+The [architecture guardrails guide](./docs/architecture-guardrails.md) shows how to declare domain modules, their exact public entrypoints and allowed dependencies. The new boundary factory checks resolved imports, including erased TypeScript references, so relative paths and configured aliases obey the same policy. It rejects private imports, forbidden module dependencies and unresolved references.
+
+Keep runtime cycles in the existing architecture gate and register the separate source-boundary check as a required quality extension. The guide includes the complete script and config wiring, examples, exact-file facade exceptions and migration considerations. These rules help preserve cohesive modules with deliberate interfaces; they do not prove semantic cohesion or require further file splitting.
+
+Consumers already using the Strict preset receive two additional errors on upgrade: exported TypeScript functions need explicit parameter and return contracts, and computed `require()` / `import()` arguments are rejected. Private helpers retain inference, JavaScript does not require TypeScript annotations, and literal lazy imports remain supported. Intentional dynamic adapters need a documented, narrowly scoped exception.
 
 ### Runtime analysis from another directory
 
@@ -346,8 +355,8 @@ pnpm verify
 
 1. Core/type-aware lint, formatting and additional policy checks.
 2. TypeScript and exported-file checks.
-3. Real Oxlint boundary fixtures, baseline tests and runtime-cycle regression tests.
-4. `pnpm pack`, installation outside the checkout, all runtime exports, actual ESLint/SonarJS/Anti-Slop plugin execution, Git-scoped lint and format checks, and strict consumer types.
+3. Real Oxlint contract/import fixtures, module-interface and dependency-direction fixtures, baseline tests and runtime-cycle regression tests.
+4. `pnpm pack`, installation outside the checkout, all runtime exports, actual ESLint/SonarJS/Anti-Slop plugin execution, a mandatory boundary extension through the full suite, Git-scoped lint and format checks, and strict consumer types.
 
 Implementation files are explicit TypeScript roots; sibling declaration files are excluded from glob discovery to prevent them from hiding JavaScript sources. Imported declarations remain type-checked, including the strict packed consumer.
 

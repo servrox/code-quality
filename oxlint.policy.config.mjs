@@ -8,6 +8,11 @@ export default {
   extends: [strict, modularity, antiSlop],
   overrides: [
     {
+      // These adapters intentionally load validated consumer configs or resolved tool entrypoints.
+      files: ["quality/config.mjs", "check/tool-process.mjs", "scripts/check.mjs"],
+      rules: { "import/no-dynamic-require": "off" },
+    },
+    {
       files: [
         "oxlint/core.mjs",
         "oxlint/react.mjs",

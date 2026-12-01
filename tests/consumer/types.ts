@@ -2,6 +2,7 @@ import type { IConfiguration } from "dependency-cruiser";
 import type { OxfmtConfig } from "oxfmt";
 import type { OxlintConfig } from "oxlint";
 import architecture from "@servrox/code-quality/dependency-cruiser";
+import createBoundaryConfig from "@servrox/code-quality/dependency-cruiser/create-boundary-config";
 import createRuntimeConfig from "@servrox/code-quality/dependency-cruiser/create-runtime-config";
 import runtime from "@servrox/code-quality/dependency-cruiser/runtime";
 import duplicates from "@servrox/code-quality/jscpd" with { type: "json" };
@@ -20,6 +21,13 @@ const graph: IConfiguration = { ...architecture, forbidden: [...runtime.forbidde
 const generatedGraphs: IConfiguration[] = [
   createRuntimeConfig(),
   createRuntimeConfig({ baseDir: process.cwd() }),
+  createBoundaryConfig({
+    baseDir: process.cwd(),
+    modules: [
+      { name: "orders", path: "src/orders", entrypoints: ["api.ts"], dependsOn: [] },
+      { name: "checkout", path: "src/checkout", entrypoints: ["api.ts"], dependsOn: ["orders"] },
+    ],
+  }),
   createRuntimeConfig({ modules: [{ name: "orders", root: "src/orders", entrypoints: ["index.ts"] }] }),
 ];
 const findings: Finding[] = normalizeLint({ number_of_files: 1, diagnostics: [] });
