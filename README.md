@@ -78,6 +78,8 @@ For additional mandatory checks, put their existing root script names in `extens
 | `quality:fix` | Apply supported fixes for explicit files (`-- FILE...`) or one named scope (`--scope NAME`) |
 | `quality:doctor` | Check manifest scripts, tool peers and configured paths |
 
+Oxlint findings without source positions remain visible. File diagnostics without a rule code appear as `oxlint(unclassified-diagnostic)` and always fail the lint gate. Baselines cannot absorb them.
+
 Run the full check in required CI after a frozen install. Valid reports can include failing findings. Use `quality:check` for the blocking exit status.
 
 ### Existing findings
@@ -178,7 +180,7 @@ export default defineConfig({
 });
 ```
 
-Use precise ignore patterns for generated artifacts. For package entrypoints declared in a manifest, an exact-file Oxlint override can retain `functionRestrictions` from `@servrox/code-quality/oxlint/modularity` as the `eslint-js/no-restricted-syntax` options. That keeps the function budget in those entrypoints while permitting their public export surface.
+Use precise ignore patterns for generated artifacts. For package entrypoints declared in a manifest, an exact-file Oxlint override can retain `functionRestrictions` from `@servrox/code-quality/oxlint/modularity` as the `eslint-js/no-restricted-syntax` options. That keeps the function budget in those entrypoints while permitting their public export surface. Set `modularity/no-reexports` to `off` in the same exact-file override when an entrypoint intentionally forwards exports.
 
 ### Set up with a coding agent
 
@@ -216,7 +218,7 @@ Choose the base explicitly for branch or PR comparisons. Checks that need a full
 | --- | --- |
 | `/oxlint/core` | Ultracite core |
 | `/oxlint/strict` | Native complexity/size rules, selected Unicorn and SonarJS |
-| `/oxlint/modularity` | File length and syntax-based function/export budgets |
+| `/oxlint/modularity` | Function/export budgets, public method limits and shallow-interface checks |
 | `/oxlint/anti-slop` | Ultracite's bundled Anti-Slop |
 | `/oxlint/react` | Ultracite React rules |
 | `/oxlint/playwright` | Native Ultracite Playwright compatibility overrides |
@@ -286,6 +288,7 @@ A baseline-backed check defaults to 3% duplicated lines and fails on any new clo
 | Top-level function declarations/bindings                |       8 |
 | Explicit ESM exports                                    |       5 |
 | Properties in an inline CommonJS export object          |       5 |
+| Public callable members per exported class/object       |       5 |
 | Function lines, excluding comments and blank lines      |      50 |
 | Cyclomatic / cognitive complexity                       |  8 / 10 |
 | Block nesting / nested callbacks                        |   3 / 3 |
@@ -294,9 +297,19 @@ A baseline-backed check defaults to 3% duplicated lines and fails on any new clo
 
 Function counting recognizes declarations with bodies, direct arrow/function bindings, exported declarations, default functions and inline CommonJS export functions, including TypeScript `export =` functions. One direct `as`, `satisfies` or non-null wrapper is supported for bindings and ESM default expressions. Nested callbacks, methods, arbitrary aliases and factory-returned implementations are outside this syntax policy.
 
+The modularity preset requires imports from the module that owns the export. It rejects direct ESM re-exports and local export declarations that merely forward an imported binding. It applies regardless of the file name. Properties in `module.exports` and TypeScript `export =` objects also cannot forward imported bindings; the explicit CommonJS export-object rules still apply. TypeScript casts and optional property access do not exempt forwarded values. Local definitions and their TypeScript namespace aliases may be exported. Use a reviewed exact-file override for an intentional public package entrypoint.
+
 Value, type, default and namespace ESM exports count. Grouped declarations, specifier lists, destructuring and wildcard exports are marked outside explicit consumer-owned entrypoints. CommonJS supports inline export objects and functions in both `module.exports` and TypeScript `export =` forms; spreads, incremental assignments, indirect values and common mutation helpers are marked. Dot and literal bracket spellings of the configured mutation helpers are checked. Arbitrary runtime mutation is not inferred.
 
 These limits are policy choices. Each project must still review cohesion and intentional public API boundaries.
+
+### Deep-module architecture checks
+
+The Modularity preset also rejects exported pass-through functions and narrow boolean action selectors, and limits the public methods on exported classes and objects. These rules give coding agents immediate feedback on interface design. Meaningful adapters, boolean domain data and private implementations remain valid within the documented scopes.
+
+Use `createRuntimeConfig({ modules: [{ name: "orders", root: "src/orders", entrypoints: ["index.ts"] }] })` to prevent outside runtime imports of that module's internals. Declare the actual module roots in each consumer; the factory retains the existing runtime checks. Erased type-only imports are outside this runtime policy.
+
+See [Deep modules](https://github.com/servrox/code-quality/blob/main/docs/deep-modules.md) for rule examples, intentional public-entrypoint overrides, the existing rules that support this design, and the architectural questions that still need review. The file/function budgets remain unchanged; a smaller file is not evidence of a deeper module.
 
 ## Baseline helpers
 

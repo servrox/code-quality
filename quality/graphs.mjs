@@ -10,7 +10,8 @@ import { normalizeKnip } from "../src/baseline.mjs";
 import { verifyPath } from "./config.mjs";
 import { duplicateBaseline } from "./duplicate-baseline.mjs";
 import { coverageSchema, verifyArchitectureCoverage } from "./graph-coverage.mjs";
-import { readJson, runTool, toolError } from "./process.mjs";
+import { readJson } from "./manifest.mjs";
+import { runTool, toolError } from "./process.mjs";
 
 /** @typedef {{ config?: string }} GraphConfig */
 /** @typedef {{ ignore: string[], threshold?: number }} DuplicateConfig */

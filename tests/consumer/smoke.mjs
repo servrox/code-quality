@@ -42,6 +42,38 @@ for (const count of [8, 9]) {
   assert.equal(result.findings.length, count - 8);
 }
 
+for (const source of [
+  'export { value } from "./value.js";',
+  'import value from "./value.js"; export default value!;',
+  'const value = require(`./value.cjs`) as unknown; export = { value };',
+]) {
+  const reexport = lint(source, "modularity");
+  assert.equal(reexport.status, 1, source);
+  assert.ok(reexport.findings.some((finding) => finding.rule === "modularity(no-reexports)"), source);
+}
+
+const localAlias = lint('namespace Local { export const value = 1; } import alias = Local.value; export { alias };', "modularity");
+assert.equal(localAlias.status, 0);
+assert.equal(localAlias.findings.length, 0);
+
+for (const [source, rule] of [
+  ['import { persist } from "./storage"; export const save = (order) => persist(order);', "no-pass-through-exports"],
+  ['import { persist } from "./storage"; type Save = {}; const Save = (order) => persist(order); export { Save };', "no-pass-through-exports"],
+  ['export const save = (draft: boolean) => draft ? preview() : persist();', "no-boolean-selector"],
+  ['export class API { a() {} b() {} c() {} d() {} e() {} f() {} }', "max-public-methods"],
+  ['const method = () => {}; export const api = { a: method, b: method, c: method, d: method, e: method, f: method };', "max-public-methods"],
+]) {
+  const result = lint(source, "modularity");
+  assert.equal(result.status, 1, source);
+  assert.ok(result.findings.some((finding) => finding.rule === "modularity(" + rule + ")"), source);
+}
+
+const adapter = lint('import { persist } from "./storage"; export const save = (order) => persist(validate(order));', "modularity");
+assert.equal(adapter.status, 0);
+
+const privateNamespace = lint('import { persist } from "./storage"; namespace Internal { export const save = (order) => persist(order); } export const version = 1;', "modularity");
+assert.equal(privateNamespace.status, 0);
+
 const strict = lint("const answer = (value) => { const result = value + 1; return result; };", "strict");
 assert.ok(strict.findings.some((finding) => finding.rule === "sonarjs(prefer-immediate-return)"));
 
@@ -71,6 +103,19 @@ assert.equal(runtimeClean.status, 0, runtimeClean.output);
 const runtimeTooling = cruise('import "@servrox/code-quality/dependency-cruiser";');
 assert.equal(runtimeTooling.status, 1, runtimeTooling.output);
 assert.match(runtimeTooling.output, /no-runtime-to-quality-tooling: entry\.mjs →/u);
+
+mkdirSync(path.join(runtimeBaseDir, "orders"));
+writeFileSync(path.join(runtimeBaseDir, "orders", "index.mjs"), 'import "./internal.mjs";\nexport const order = 1;\n');
+writeFileSync(path.join(runtimeBaseDir, "orders", "internal.mjs"), "export const secret = 1;\n");
+writeFileSync("runtime-config.mjs",
+  'import createRuntimeConfig from "@servrox/code-quality/dependency-cruiser/create-runtime-config";\n' +
+  'export default createRuntimeConfig({ baseDir: ' + JSON.stringify(runtimeBaseDir) +
+  ', modules: [{name: "orders", root: "orders", entrypoints: ["index.mjs"]}] });\n');
+const publicEntry = cruise('import "./orders/index.mjs";');
+assert.equal(publicEntry.status, 0, publicEntry.output);
+const internalEntry = cruise('import "./orders/internal.mjs";');
+assert.equal(internalEntry.status, 1, internalEntry.output);
+assert.match(internalEntry.output, /no-internal-imports\/orders/u);
 
 writeFileSync("duplicate-scan.ts", Array.from(
   { length: 20 }, (_, index) => "export const value" + index + " = " + index + ";"

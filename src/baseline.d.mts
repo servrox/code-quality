@@ -24,3 +24,5 @@ export declare const findRegressions: (
   findings: readonly Finding[],
   input: unknown
 ) => Regression[];
+
+export declare const unclassifiedLintRule: "oxlint(unclassified-diagnostic)";

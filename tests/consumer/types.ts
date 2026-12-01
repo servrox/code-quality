@@ -20,6 +20,7 @@ const graph: IConfiguration = { ...architecture, forbidden: [...runtime.forbidde
 const generatedGraphs: IConfiguration[] = [
   createRuntimeConfig(),
   createRuntimeConfig({ baseDir: process.cwd() }),
+  createRuntimeConfig({ modules: [{ name: "orders", root: "src/orders", entrypoints: ["index.ts"] }] }),
 ];
 const findings: Finding[] = normalizeLint({ number_of_files: 1, diagnostics: [] });
 const baseline = createBaseline(findings);
