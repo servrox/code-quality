@@ -4,13 +4,14 @@ import path from "node:path";
 
 import { regularFiles, selectFiles } from "../check/git-files.mjs";
 import { localPath, verifyPath } from "./config.mjs";
+import { lintRoots } from "./lint-settings.mjs";
 
 /** @typedef {import("./config.mjs").Config} Config */
 /** @typedef {{lint: string[], format: string[], full: boolean}} Targets */
 /** @typedef {{mode: string, base?: string, scope?: string, paths: string[]}} Selection */
 
 /** @param {string} root - Repository directory. @param {string[]} sources - Source roots. @param {string} file - Relative source file. */
-const contains = (root, sources, file) =>
+export const covers = (root, sources, file) =>
   sources.some((source) => {
     const relative = path.relative(path.resolve(root, source), path.resolve(root, file));
 
@@ -52,7 +53,7 @@ const selectArea = (root, config, scope, sources) => {
   }
 
   return config.scopes[scope].flatMap((pattern) => {
-    const matches = globFiles(root, pattern).filter((file) => contains(root, sources, file));
+    const matches = globFiles(root, pattern).filter((file) => covers(root, sources, file));
 
     if (matches.length === 0) {
       throw new Error(`No maintained files matched ${scope}: ${pattern}`);
@@ -96,8 +97,8 @@ const changedFiles = (root, config, { base, paths }) => {
 
 /** @param {string} root - Repository directory. @param {string[]} lint - Lint roots. @param {string[]} format - Format roots. @param {string[]} files - Selected files. */
 const selectCovered = (root, lint, format, files) => ({
-  lint: [...new Set(files.filter((file) => contains(root, lint, file)))],
-  format: [...new Set(files.filter((file) => contains(root, format, file)))],
+  lint: [...new Set(files.filter((file) => covers(root, lint, file)))],
+  format: [...new Set(files.filter((file) => covers(root, format, file)))],
   full: false,
 });
 
@@ -105,7 +106,7 @@ const selectCovered = (root, lint, format, files) => ({
 const explicitFile = (root, sources, input) => {
   const file = verifyPath(root, input, "explicit source file");
 
-  if (!contains(root, sources, file)) {
+  if (!covers(root, sources, file)) {
     throw new Error(`Outside maintained source coverage: ${file}`);
   }
 
@@ -115,7 +116,7 @@ const explicitFile = (root, sources, input) => {
 /** @param {string} root - Repository directory. @param {Config} config - Quality configuration. @param {Selection} selection - Selection options. @returns {Targets} */
 export const selectTargets = (root, config, selection) => {
   const { mode, scope, paths } = selection;
-  const lint = config.lint.roots ?? config.roots;
+  const lint = lintRoots(config);
   const format = config.format.roots ?? config.roots;
 
   if (mode === "changed") {

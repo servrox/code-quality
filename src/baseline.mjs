@@ -85,8 +85,11 @@ export const normalizeLint = (input) => {
   });
 };
 
-/** @param {unknown} input - Input to validate or compare. @returns {Finding[]} */
-export const normalizeKnip = (input) => {
+/** @param {unknown} input - Knip's JSON issue report. @param {{configurationHints?: unknown, configFile?: string}} [options] - Optional configuration hints and their owning config. @returns {Finding[]} */
+export const normalizeKnip = (
+  input,
+  { configurationHints = [], configFile = "knip.json" } = {}
+) => {
   const report = knipReportSchema.parse(input);
   /** @type {Finding[]} */
   const findings = [];
@@ -110,10 +113,30 @@ export const normalizeKnip = (input) => {
     }
   }
 
-  return findings;
+  return [...findings, ...normalizeKnipHints(configurationHints, configFile)];
 };
 
 export const unclassifiedLintRule = "oxlint(unclassified-diagnostic)";
+
+const knipHintSchema = z.object({
+  type: z.string().min(1),
+  identifier: z.string().min(1),
+  filePath: z.string().min(1).optional(),
+  workspaceName: z.string().min(1).optional(),
+  reason: z.string().min(1).optional(),
+});
+
+/** @param {unknown} input - Knip configuration hints. @param {string} file - Consumer Knip config, or `knip.json` when discovery is native. @returns {Finding[]} */
+const normalizeKnipHints = (input, file) =>
+  z
+    .array(knipHintSchema)
+    .parse(input)
+    .map((hint) => ({
+      file: hint.filePath ?? file,
+      rule: `knip/${hint.type}`,
+      message: `${hint.workspaceName ?? "root"} ${hint.identifier}${hint.reason === undefined ? "" : ` (${hint.reason})`}`,
+      value: 1,
+    }));
 
 /** @param {Finding} finding - Diagnostic to classify for baseline eligibility. */
 const isUncountableSyntax = (finding) =>

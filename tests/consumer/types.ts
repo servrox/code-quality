@@ -25,7 +25,9 @@ const generatedGraphs: IConfiguration[] = [
 const findings: Finding[] = normalizeLint({ number_of_files: 1, diagnostics: [] });
 const baseline = createBaseline(findings);
 const version: 1 = baseline.version;
-const regressions = findRegressions(normalizeKnip({ issues: [] }), baseline);
+const regressions = findRegressions(normalizeKnip({ issues: [] }, {
+  configurationHints: [], configFile: "knip.json",
+}), baseline);
 const threshold: number = duplicates.threshold;
 
 void [presets, formatter, graph, generatedGraphs, version, regressions, threshold, functionRestrictions, exportRestrictions];
