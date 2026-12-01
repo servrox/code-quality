@@ -7,12 +7,7 @@
     "noEmit": true,
     "resolveJsonModule": true,
     "skipLibCheck": false,
-    "types": [
-      "node"
-    ]
+    "types": ["node"]
   },
-  "include": [
-    "types.ts",
-    "types.cts"
-  ]
+  "include": ["types.ts", "types.cts"]
 }

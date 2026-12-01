@@ -17,13 +17,19 @@
     "code-quality-duplicates": "./jscpd/cli.mjs"
   },
   "files": [
-    "oxlint",
-    "oxfmt",
-    "jscpd",
-    "dependency-cruiser",
-    "src",
-    "check",
-    "quality"
+    "oxlint/**/*.mjs",
+    "oxlint/**/*.d.mts",
+    "oxfmt/*.mjs",
+    "oxfmt/*.d.mts",
+    "jscpd/*.mjs",
+    "jscpd/*.json",
+    "dependency-cruiser/*.cjs",
+    "dependency-cruiser/*.d.cts",
+    "src/*.mjs",
+    "src/*.d.mts",
+    "check/*.mjs",
+    "quality/*.mjs",
+    "quality/default.ignore"
   ],
   "type": "module",
   "exports": {
@@ -86,20 +92,25 @@
     "lint": "ultracite check",
     "lint:policy": "oxlint --config oxlint.policy.config.mjs oxlint oxfmt src dependency-cruiser jscpd scripts check quality",
     "fix": "ultracite fix",
-    "check": "pnpm lint && pnpm lint:policy && tsc --noEmit && node scripts/check.mjs",
-    "test": "node --test tests/*.test.mjs",
-    "test:package": "node scripts/check-package.mjs",
-    "verify": "pnpm check && pnpm test && pnpm test:package"
+    "check": "pnpm build && pnpm typecheck && pnpm lint && pnpm lint:policy && node scripts/check.mjs",
+    "test": "pnpm build && node --test tests/*.test.mjs",
+    "test:package": "pnpm build && node scripts/check-package.mjs",
+    "verify": "pnpm check && pnpm test && pnpm test:package",
+    "build": "node scripts/build.mts",
+    "prepack": "node scripts/build.mts",
+    "typecheck": "tsc --noEmit",
+    "prepare": "node scripts/build.mts"
   },
   "dependencies": {
     "eslint": "10.15.0",
     "eslint-plugin-sonarjs": "4.2.3",
     "eslint-plugin-unicorn": "79.0.0",
     "oxlint-plugin-eslint": "1.93.0",
-    "typescript": "6.0.3",
+    "typescript": "7.0.2",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@oxc-project/types": "0.161.0",
     "@types/node": "26.6.6",
     "dependency-cruiser": "18.9.0",
     "jscpd": "5.4.3",

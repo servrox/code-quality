@@ -4,3 +4,7 @@ node_modules/
 coverage/
 reports/
 *.tsbuildinfo
+
+# Compiled TypeScript module outputs (public paths stay stable).
+**/*.mjs
+**/*.cjs
