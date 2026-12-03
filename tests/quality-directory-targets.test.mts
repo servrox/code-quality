@@ -134,6 +134,14 @@ void test("arguments can narrow the default fix script without accepting ambiguo
   assert.throws(() => parseCommand(["fix", "--scope", "all", "src"]), /named scope/u);
 });
 
+void test("the generated fix command supports help and keeps literal paths after the separator", () => {
+  assert.deepEqual(parseCommand(["fix", "--scope", "all", "--help"]), { mode: "help" });
+  assert.deepEqual(parseCommand(["fix", "--scope", "all", "--", "--help"]), {
+    mode: "fix",
+    paths: ["--help"],
+  });
+});
+
 void test("directory traversal skips symlink files, directories, and loops", (context) => {
   const { root, write, read, run } = fixture(context);
   const external = fixture(context);

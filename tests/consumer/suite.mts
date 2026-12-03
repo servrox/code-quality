@@ -60,6 +60,10 @@ assert.equal(git.status, 0, git.stderr || git.stdout);
 const manager = process.env.npm_execpath;
 assert.ok(manager, "Run the consumer test through pnpm.");
 
+const help = run(manager, ["run", "quality:fix", "--help"]);
+assert.equal(help.status, 0, help.stdout + help.stderr);
+assert.match(help.stdout, /Usage: code-quality/u);
+
 for (const script of [
   "quality:fix",
   "quality:check",
