@@ -84,30 +84,36 @@ Copy a prompt into your coding agent after installing the skill. The [skill work
 
 ```text
 Use the code-quality skill to set up @servrox/code-quality in this repository.
-Preserve the package manager, TypeScript version, required checks and accepted version policy.
-Wire the shared presets and CI; verify a rejecting case. Report the installed version, checks and blockers.
+Preserve the package manager, TypeScript version, required checks and version policy.
+Wire presets and CI; verify a rejecting case. Report version, checks and blockers.
 Use a baseline only when an approved migration decision covers it.
 ```
 
 ### Inspect without changes
 
 ```text
-Use the code-quality skill's doctor workflow to inspect this repository without changing files or dependencies.
-Report missing checks, unverified preset coverage, configuration problems and CI gaps, ordered by impact.
+Use the code-quality skill's doctor workflow to inspect this repository.
+Do not change files or dependencies. Report missing checks, unverified preset
+coverage, configuration problems and CI gaps, ordered by impact.
 ```
 
 ### Fix this task's files
 
 ```text
-Use the existing Code Quality integration to run the full quality:check, then apply supported lint and format fixes only to files changed in this task.
-Run the full quality:check again and report remaining findings. Keep dependencies and baseline policy unchanged.
+Run the full quality:check using the existing Code Quality integration.
+Apply supported lint and format fixes only to files changed in this task.
+Run the full quality:check again and report remaining findings.
+Keep dependencies and baseline policy unchanged.
 ```
 
 ### Update an existing integration
 
 ```text
-Use the code-quality skill's update workflow to update @servrox/code-quality under this repository's accepted version and lockfile policy.
-Preserve its package manager, TypeScript version and required checks. Reconcile configs and CI, run the full quality:check, and report the resolved version and remaining blockers.
+Use the code-quality skill's update workflow to update @servrox/code-quality.
+Follow this repository's accepted version and lockfile policy.
+Preserve the package manager, TypeScript version and required checks.
+Reconcile configs and CI. Run the full quality:check.
+Report the resolved version, results and remaining blockers.
 ```
 
 ## Daily commands
