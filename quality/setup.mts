@@ -27,7 +27,7 @@ export const scripts = Object.freeze({
   "quality:check": "code-quality check",
   "quality:check:changed": "code-quality changed",
   "quality:report": "code-quality report",
-  "quality:fix": "code-quality fix",
+  "quality:fix": "code-quality fix --scope all",
   "quality:doctor": "code-quality doctor",
 });
 
@@ -43,7 +43,10 @@ const manifestFields = z.object({
 const planScripts = (existing: Record<string, string>, blockers: string[]) =>
   Object.fromEntries(
     Object.entries(scripts).filter(([name, command]) => {
-      if (!Object.hasOwn(existing, name)) {
+      if (
+        !Object.hasOwn(existing, name) ||
+        (name === "quality:fix" && existing[name] === "code-quality fix")
+      ) {
         return true;
       }
 

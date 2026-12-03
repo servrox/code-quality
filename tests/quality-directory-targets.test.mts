@@ -19,6 +19,44 @@ const fixture = (context: TestContext) => {
   return consumer;
 };
 
+void test("all fixes maintained files across configured roots and respects native ignores", (context) => {
+  const { configure, json, write, read, run } = fixture(context);
+  configure({ roots: ["src", "packages"], lint: { config: "lint.json" } });
+  json("fmt.json", { ignorePatterns: ["**/ignored.mjs"] });
+  for (const file of [
+    "src/index.mjs",
+    "src/ignored.mjs",
+    "packages/lib/index.mjs",
+    "other/a.mjs",
+  ]) {
+    write(file, unformatted);
+  }
+
+  const result = run(["fix", "--scope", "all"]);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(read("src/index.mjs"), formatted);
+  assert.equal(read("packages/lib/index.mjs"), formatted);
+  assert.equal(read("src/ignored.mjs"), unformatted);
+  assert.equal(read("other/a.mjs"), unformatted);
+});
+
+void test("a configured all scope takes precedence for fix, check, and report", (context) => {
+  const { configure, write, read, run } = fixture(context);
+  configure({ lint: { config: "lint.json" }, scopes: { all: ["src/index.mjs"] } });
+  write("src/index.mjs", unformatted);
+  write("src/other.mjs", unformatted);
+  const fix = run(["fix", "--scope", "all"]);
+  assert.equal(fix.status, 0, fix.stderr || fix.stdout);
+  assert.equal(read("src/index.mjs"), formatted);
+  assert.equal(read("src/other.mjs"), unformatted);
+
+  for (const mode of ["check", "report"]) {
+    const result = run([mode, "--json", "--scope", "all"]);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.equal(lintGate(result.stdout).checked, 1);
+  }
+});
+
 void test("fix recursively selects directories and explicit files without changing siblings", (context) => {
   const { write, read, run } = fixture(context);
   for (const file of ["src/folder/one.mjs", "src/folder/nested/two.mjs", "src/other.mjs"]) {
@@ -80,6 +118,20 @@ void test("fix still requires its explicit separator for directory operands", ()
     mode: "fix",
     paths: [".", "src/index.mjs"],
   });
+});
+
+void test("arguments can narrow the default fix script without accepting ambiguous selections", () => {
+  assert.deepEqual(parseCommand(["fix", "--scope", "all", "--", "src"]), {
+    mode: "fix",
+    paths: ["src"],
+  });
+  assert.deepEqual(parseCommand(["fix", "--scope", "all", "--scope", "selected"]), {
+    mode: "fix",
+    scope: "selected",
+    paths: [],
+  });
+  assert.throws(() => parseCommand(["fix", "--scope", "all", "--"]), /Select explicit/u);
+  assert.throws(() => parseCommand(["fix", "--scope", "all", "src"]), /named scope/u);
 });
 
 void test("directory traversal skips symlink files, directories, and loops", (context) => {

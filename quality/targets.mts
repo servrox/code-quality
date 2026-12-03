@@ -121,10 +121,14 @@ export const selectTargets = (root: string, config: Config, selection: Selection
     return { lint, format, full: true };
   }
 
+  const covered = (sources: string[], file: string) => covers(root, sources, file);
+
   if (scope === undefined) {
-    return selectExplicitTargets(root, config, { mode, paths }, (sources, file) =>
-      covers(root, sources, file)
-    );
+    return selectExplicitTargets(root, config, { mode, paths }, covered);
+  }
+
+  if (scope === "all" && !Object.hasOwn(config.scopes, scope)) {
+    return selectExplicitTargets(root, config, { mode, paths: ["."] }, covered);
   }
 
   const files = selectArea(root, config, scope, [...lint, ...format]);

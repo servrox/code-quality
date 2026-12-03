@@ -78,6 +78,10 @@ const validateCommand = ({ mode, paths, scope }: Command, first: string | undefi
   validateFix(mode, paths, scope, first);
 };
 
+// An explicit path selection replaces the scope prepended by the generated fix script.
+const fixSelectionArgs = (args: string[]) =>
+  args[0] === "--scope" && args[1] === "all" && args[2] === "--" ? args.slice(2) : args;
+
 export const parseCommand = ([name, ...args]: string[]): Invocation => {
   if (name === undefined || ["--help", "-h"].includes(name) || args[0] === "--help") {
     return { mode: "help" };
@@ -94,16 +98,17 @@ export const parseCommand = ([name, ...args]: string[]): Invocation => {
   }
 
   const mode = parsed.data;
+  const selectionArgs = mode === "fix" ? fixSelectionArgs(args) : args;
 
   const { values, positionals } = parseArgs({
-    args,
+    args: selectionArgs,
     options: options[mode],
     allowPositionals: true,
   });
 
   const command = { ...flagsSchema.parse(values), mode, paths: positionals };
 
-  validateCommand(command, args[0]);
+  validateCommand(command, selectionArgs[0]);
 
   return command;
 };
