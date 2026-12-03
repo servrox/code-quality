@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/servrox/code-quality/compare/v0.5.0...v0.6.0) (2026-12-03)
+
+
+### Features
+
+* add a default scope for quality fixes ([#25](https://github.com/servrox/code-quality/issues/25)) ([b847495](https://github.com/servrox/code-quality/commit/b8474956e8a14fcaa6ebee3d94b4ed9e5c095ea4))
+
 ## [0.5.0](https://github.com/servrox/code-quality/compare/v0.4.0...v0.5.0) (2026-12-01)
 
 
