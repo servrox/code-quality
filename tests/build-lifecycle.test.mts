@@ -30,7 +30,10 @@ const exportFiles = z.union([
 ]);
 
 const packArchive = z.object({ files: z.array(z.object({ path: z.string() })) });
-const packResult = z.union([packArchive, z.tuple([packArchive]).transform(([archive]) => archive)]);
+const packResult = z.union([
+  z.tuple([packArchive]).transform(([archive]) => archive),
+  z.object({ [manifest.name]: packArchive }).transform((archives) => archives[manifest.name]),
+]);
 
 const entrypoints = [
   ...Object.values(manifest.bin),
