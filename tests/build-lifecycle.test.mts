@@ -29,6 +29,9 @@ const exportFiles = z.union([
     .transform(({ default: entry, types }) => [entry, types]),
 ]);
 
+const packArchive = z.object({ files: z.array(z.object({ path: z.string() })) });
+const packResult = z.union([packArchive, z.tuple([packArchive]).transform(([archive]) => archive)]);
+
 const entrypoints = [
   ...Object.values(manifest.bin),
   ...Object.values(manifest.exports).flatMap((entry) => exportFiles.parse(entry)),
@@ -148,9 +151,7 @@ for (const lifecycle of ["build", "prepare", "prepack"]) {
       checkEntrypoints(directory, env);
 
       if (lifecycle === "prepack") {
-        const [packed] = z
-          .array(z.object({ files: z.array(z.object({ path: z.string() })) }))
-          .parse(JSON.parse(result.stdout));
+        const packed = packResult.parse(JSON.parse(result.stdout));
 
         const files = new Set(packed.files.map((file) => file.path));
 

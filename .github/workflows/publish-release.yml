@@ -23,6 +23,7 @@ jobs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
       version: ${{ steps.candidate.outputs.version }}
       stage: ${{ steps.candidate.outputs.stage }}
+      pull: ${{ steps.candidate.outputs.pull }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,17 +76,17 @@ jobs:
             exit 0
           fi
           : "${RELEASE_APP:?Configure the Release Please GitHub App slug.}"
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+          pull=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
             jq -er --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" --arg app "$RELEASE_APP" \
-              -f scripts/release/merged-release-pr.jq | jq -er .number
-          printf 'stage=true\n' >> "$GITHUB_OUTPUT"
+              -f scripts/release/merged-release-pr.jq | jq -er .number)
+          printf 'stage=true\npull=%s\n' "$pull" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.16.1
           run_install: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
@@ -115,6 +116,8 @@ jobs:
 
   trusted-stage:
     needs: verify
+    outputs:
+      stage-id: ${{ steps.stage.outputs.stage-id }}
     if: ${{ needs.verify.outputs.stage == 'true' && github.event_name == 'push' && github.repository == 'servrox/code-quality' && github.ref == 'refs/heads/main' && github.ref_protected }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -130,7 +133,7 @@ jobs:
           merge-multiple: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
           package-manager-cache: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,6 +160,7 @@ jobs:
           test "$(jq -er .version package.json)" = "$RELEASE_VERSION"
           test "$(jq -er '.["."]' .release-please-manifest.json)" = "$RELEASE_VERSION"
       - name: Stage with npm Trusted Publishing
+        id: stage
         working-directory: ${{ runner.temp }}/npm-release
         env:
           PACKAGE_SHA256: ${{ needs.verify.outputs.sha256 }}
@@ -166,5 +170,34 @@ jobs:
           printf '%s  package.tgz\n' "$PACKAGE_SHA256" | sha256sum --check --strict
           npm stage publish ./package.tgz --access public --json --ignore-scripts --fetch-retries=0 > "$RUNNER_TEMP/npm-stage.json"
           stage_id=$(jq -er '.["@servrox/code-quality"].stageId | strings | select(length > 0)' "$RUNNER_TEMP/npm-stage.json")
+          [[ "$stage_id" =~ ^[[:alnum:]_-]+$ ]]
+          printf 'stage-id=%s\n' "$stage_id" >> "$GITHUB_OUTPUT"
+          jq -n --arg version "$RELEASE_VERSION" --arg commit "$GITHUB_SHA" --arg sha256 "$PACKAGE_SHA256" \
+            '{version: $version, commit: $commit, sha256: $sha256}' > receipt.json
           printf '### npm stage\n\n- Version: %s\n- Stage ID: %s\n- Commit: %s\n- SHA-256: %s\n' \
             "$RELEASE_VERSION" "$stage_id" "$GITHUB_SHA" "$PACKAGE_SHA256" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-staging-receipt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/npm-release/receipt.json
+          if-no-files-found: error
+
+  notify:
+    needs: [verify, trusted-stage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Assign the release handoff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+          RELEASE_STAGE_ID: ${{ needs.trusted-stage.outputs.stage-id }}
+          RELEASE_PULL_NUMBER: ${{ needs.verify.outputs.pull }}
+        run: bash scripts/release/finalize-npm-release.sh notify
