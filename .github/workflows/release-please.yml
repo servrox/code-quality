@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      expected_version:
+        description: Stable npm version to verify (for example 0.6.0)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -13,15 +18,77 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release-please:
+  reconcile:
     if: ${{ github.repository == 'servrox/code-quality' && github.ref == 'refs/heads/main' && github.ref_protected }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: read
+    outputs:
+      ready: ${{ steps.release.outputs.ready }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check current main and release App setup
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_APP: ${{ vars.RELEASE_PLEASE_APP_SLUG }}
+          RELEASE_APP_CLIENT_ID: ${{ vars.RELEASE_PLEASE_APP_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq 'select(.protected) | .commit.sha')
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo 'This run was superseded by a newer commit on main.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ -z "$RELEASE_APP" || -z "$RELEASE_APP_CLIENT_ID" ]]; then
+            echo 'Configure the Release Please GitHub App as described in CONTRIBUTING.md.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf 'ready=true\n' >> "$GITHUB_OUTPUT"
+      - name: Get repository-scoped release writer token
+        if: ${{ steps.current.outputs.ready == 'true' }}
+        id: writer
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.RELEASE_PLEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+      - name: Verify release writer App identity
+        if: ${{ steps.current.outputs.ready == 'true' }}
+        env:
+          EXPECTED_APP: ${{ vars.RELEASE_PLEASE_APP_SLUG }}
+          ACTUAL_APP: ${{ steps.writer.outputs.app-slug }}
+        run: test "$ACTUAL_APP" = "$EXPECTED_APP"
+      - name: Reconcile the published npm package and GitHub release
+        if: ${{ steps.current.outputs.ready == 'true' }}
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TOKEN: ${{ steps.writer.outputs.token }}
+          RELEASE_APP: ${{ vars.RELEASE_PLEASE_APP_SLUG }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        run: bash scripts/release/finalize-npm-release.sh
+
+  release-please:
+    needs: reconcile
+    if: ${{ needs.reconcile.outputs.ready == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check the previous release and GitHub App setup
+      - name: Check current main and GitHub App setup
         id: ready
         env:
           GH_TOKEN: ${{ github.token }}
@@ -36,18 +103,6 @@ jobs:
           fi
           if [[ -z "$RELEASE_APP" || -z "$RELEASE_APP_CLIENT_ID" ]]; then
             echo 'Configure the Release Please GitHub App as described in CONTRIBUTING.md.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          version=$(jq -er '.version' package.json)
-          test "$version" = "$(jq -er '.["."]' .release-please-manifest.json)"
-          latest=$(curl -fsSL --max-time 15 'https://registry.npmjs.org/@servrox%2fcode-quality/latest' | jq -er .version)
-          if [[ "$latest" != "$version" ]]; then
-            echo "Finish publishing $version on npm before preparing another release PR." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          release=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')
-          if [[ "$release" != "v$version" ]]; then
-            echo "Create the GitHub release for v$version before preparing another release PR." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           printf 'ready=true\n' >> "$GITHUB_OUTPUT"
