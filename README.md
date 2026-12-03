@@ -1,22 +1,39 @@
-# @servrox/code-quality
+<h1 align="center">@servrox/code-quality</h1>
 
 <p align="center"><img src="./docs/assets/code-quality-banner.svg" alt="Code with diagnostic markers and a dependency graph" width="420" /></p>
 
-**One quality gate for linting, formatting, dead code, duplicates and architecture.** Shared presets for JavaScript and TypeScript projects; your repository owns its framework rules and source paths.
-
-[![npm version](https://img.shields.io/npm/v/%40servrox%2Fcode-quality)](https://www.npmjs.com/package/@servrox/code-quality) [![Package checks](https://github.com/servrox/code-quality/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/servrox/code-quality/actions/workflows/ci.yml) [![Apache-2.0 license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-
-<p>
-  <a href="https://www.ultracite.ai/"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/logos/ultracite-dark.svg" /><img src="./docs/assets/logos/ultracite-light.svg" alt="Ultracite logo" height="36" /></picture> Ultracite</a> ·
-  <a href="https://oxc.rs/">Oxc</a> ·
-  <a href="https://knip.dev/"><img src="./docs/assets/logos/knip.svg" alt="Knip logo" height="36" /> Knip</a> ·
-  <a href="https://github.com/kucherenko/jscpd"><img src="./docs/assets/logos/jscpd.svg" alt="jscpd" height="36" /></a> ·
-  <a href="https://github.com/sverweij/dependency-cruiser"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/logos/dependency-cruiser.png" /><img src="./docs/assets/logos/dependency-cruiser.svg" alt="Dependency Cruiser project artwork" height="36" /></picture> Dependency Cruiser</a><br />
-  <a href="https://www.typescriptlang.org/"><img src="./docs/assets/logos/typescript.svg" alt="TypeScript logo" height="30" /> TypeScript</a> ·
-  <a href="https://nodejs.org/"><img src="./docs/assets/logos/nodejs.svg" alt="Node.js logo" height="36" /> Node.js®</a>
+<p align="center">
+  <strong>One quality gate for linting, formatting, dead code, duplicates and architecture.</strong><br />
+  Shared presets for JavaScript and TypeScript projects.<br />
+  Your repository owns its framework rules and source paths.
 </p>
 
-[Installation](#quick-start) · [Agent prompts](#agent-prompts) · [Commands](#daily-commands) · [Documentation](#documentation)
+<p align="center">
+  <a href="https://www.npmjs.com/package/@servrox/code-quality"><img src="https://img.shields.io/npm/v/%40servrox%2Fcode-quality" alt="npm version" /></a>
+  <a href="https://github.com/servrox/code-quality/actions/workflows/ci.yml"><img src="https://github.com/servrox/code-quality/actions/workflows/ci.yml/badge.svg?branch=main" alt="Package checks" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0 license" /></a>
+</p>
+
+<p align="center">
+  <a href="https://www.ultracite.ai/" title="Ultracite"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/logos/ultracite-dark.svg" /><img src="./docs/assets/logos/ultracite-light.svg" alt="Ultracite" height="32" /></picture></a>
+  &emsp;
+  <a href="https://knip.dev/" title="Knip"><img src="./docs/assets/logos/knip.svg" alt="Knip" height="32" /></a>
+  &emsp;
+  <a href="https://github.com/kucherenko/jscpd" title="jscpd"><img src="./docs/assets/logos/jscpd.svg" alt="jscpd" height="32" /></a>
+  &emsp;
+  <a href="https://github.com/sverweij/dependency-cruiser" title="Dependency Cruiser"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/logos/dependency-cruiser.png" /><img src="./docs/assets/logos/dependency-cruiser.svg" alt="Dependency Cruiser" height="32" /></picture></a>
+  &emsp;
+  <a href="https://www.typescriptlang.org/" title="TypeScript"><img src="./docs/assets/logos/typescript.svg" alt="TypeScript" height="32" /></a>
+  &emsp;
+  <a href="https://nodejs.org/" title="Node.js®"><img src="./docs/assets/logos/nodejs.svg" alt="Node.js®" height="32" /></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Installation</a> ·
+  <a href="#agent-prompts">Agent prompts</a> ·
+  <a href="#daily-commands">Commands</a> ·
+  <a href="#documentation">Documentation</a>
+</p>
 
 ## Quick start
 

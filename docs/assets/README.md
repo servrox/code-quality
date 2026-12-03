@@ -19,7 +19,7 @@ The existing `code-quality-banner.svg` remains the package artwork. The new `age
 | [`typescript.svg`](logos/typescript.svg) | [TypeScript `ts-logo-128.svg`](https://github.com/microsoft/TypeScript-Website/blob/bfee36f956e2f15cc48b5a10516dfd857a1607ba/packages/typescriptlang-org/static/branding/ts-logo-128.svg) | 128 × 128 | Official blue primary mark with white letters; suitable on light and dark backgrounds. |
 | [`nodejs.svg`](logos/nodejs.svg) | [Node.js® `nodejsHex.svg`](https://github.com/nodejs/nodejs.org/blob/19b8d5fd0e565740846e906f3eb5fd75ed421ecd/apps/site/public/static/logos/nodejsHex.svg) | 200 × 200 viewport; viewBox 44 × 50 | Official green hexagon with its original aspect handling; suitable on light and dark backgrounds. Link to the Node.js home page. |
 
-Keep the marks visually secondary to this package's name and banner. Use accessible project names beside the images or in their alternative text. Do not recolor a logo to match this repository's palette, stretch it into a square, add effects, combine it with the package mark or remove part of the artwork.
+Keep the marks visually secondary to this package's name and banner. The README uses a centered, wrapping strip with 32-pixel-high marks, proportional widths and spaced, separate links. Project names live in each image's alternative text and each link's native title tooltip; visible labels and separator dots are omitted. The tool table supplies readable names and purposes below the strip, including for readers without hover input. Do not recolor a logo to match this repository's palette, stretch it into a square, add effects, combine it with the package mark or remove part of the artwork.
 
 ## Attribution and licenses
 
@@ -53,7 +53,7 @@ Node.js® is a trademark of the OpenJS Foundation. The [official branding page](
 
 ## Oxc uses a text link
 
-The README identifies [Oxc](https://oxc.rs/) and its Oxlint/Oxfmt tools with text. No Oxc artwork is included in `logos/`.
+The README identifies [Oxc](https://oxc.rs/) through its Oxlint/Oxfmt links in the tool table. The icon strip contains only the original artwork listed above. No Oxc artwork is included in `logos/`.
 
 Oxc's software license and its branding license differ. The official [branding repository license](https://github.com/oxc-project/oxc-assets/blob/6d32583994a5a4023c9e975d5d81ce19ba70c438/LICENSE) uses CC BY-NC-SA 4.0 and adds a trademark notice restricting commercial and promotional use without explicit permission, while permitting non-commercial community use. The scope of that exception for redistribution in a package's promotional README was not established. A descriptive link avoids assuming that Oxc's MIT code license covers its logos.
 
