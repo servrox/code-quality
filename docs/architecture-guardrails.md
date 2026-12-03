@@ -93,7 +93,7 @@ Keep the existing runtime-cycle architecture configuration. Add a root script:
 
 Add that script to the existing `code-quality.config.mjs`:
 
-Prefer one Oxlint config extending Core, Strict, Modularity and Anti-Slop in that order. When Core and the architecture policies need separate configs, register both passes and apply `coreCompatibility` from `@servrox/code-quality/oxlint/anti-slop` after Core in `oxlint.config.ts`. Anti-Slop's overrides in another pass cannot disable conflicting Core rules. The policy config still extends Strict, Modularity and Anti-Slop. See the [complete split-pass wiring](../README.md#configure-the-full-suite).
+Prefer one Oxlint config extending Core, Strict, Modularity and Anti-Slop in that order. When Core and the architecture policies need separate configs, register both passes and apply `coreCompatibility` from `@servrox/code-quality/oxlint/anti-slop` after Core in `oxlint.config.ts`. Anti-Slop's overrides in another pass cannot disable conflicting Core rules. The policy config still extends Strict, Modularity and Anti-Slop. See the [complete split-pass wiring](configuration.md#multiple-lint-passes).
 
 In this example the Core pass enables type-aware checks; the policy pass runs the architecture rules. Keep intentional facade exceptions in the pass that enables each corresponding rule.
 

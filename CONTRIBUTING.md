@@ -1,15 +1,32 @@
 # Contributing
 
-Use Node.js 24.15.0 or newer and pnpm 12.16.1.
+## Develop and verify
+
+Requires Node **>=24.15.0** and pnpm **12.16.1**.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm verify
 ```
 
-The source uses TypeScript 7.0.2 in strict mode. Edit `.mts`/`.cts` implementation files; `.mjs`/`.cjs` are ignored compiler outputs. `pnpm build` removes stale outputs before compiling, and `pnpm test` and `pnpm pack` build automatically. Public runtime paths remain unchanged. The package-owned native compiler does not change consumer compiler pins. Dependency Cruiser and SonarJS still carry a tool-local TS6 compatibility dependency; it is not the source compiler.
+`verify` runs:
+
+1. A clean TypeScript 7 build and strict source type checking.
+2. Core/type-aware lint, formatting, policy and exported-file checks.
+3. Real Oxlint contract/import fixtures, module-interface and dependency-direction fixtures, baseline tests and runtime-cycle regression tests.
+4. `pnpm pack`, installation outside the checkout, all runtime exports, actual ESLint/SonarJS/Anti-Slop plugin execution, a mandatory boundary extension through the full suite, Git-scoped lint and format checks, and strict consumer types.
+
+The install smoke test clears `NODE_PATH` and checks that source tests, development scripts and repository configs are absent from the installed package. CI uses pinned actions and runs on Node 24.15.0 and Node 26.
 
 For release automation changes, run `pnpm build`, then also run `node --test tests/release/*.test.mjs` with Bash, Git, and jq available. These tests execute the workflow guards against temporary Git histories and mock the external GitHub and npm responses. CI runs them on both supported Node versions.
+
+## Source and package layout
+
+Maintained implementation, tooling and test helpers are TypeScript (`.mts` for ESM, `.cts` for CommonJS compatibility). `pnpm build` cleans generated outputs and compiles them with stable TypeScript 7.0.2. Runtime `.mjs`/`.cjs` paths and public exports remain stable. Generated JavaScript is ignored by git and source linting; the npm artifact contains compiled JavaScript, public declarations and runtime assets. It does not ship implementation TypeScript or require Node to strip types inside `node_modules`. Sibling declarations remain checked by the packed consumer. `pnpm test`, `test:package` and `prepack` build first; `prepare` also supports installation from a source checkout. Repository policy has narrow, documented exceptions for schema decoders that accept `unknown` and the raw JSON snapshots used to prevent concurrent baseline edits from being overwritten. Published consumer presets keep their existing rules.
+
+The source uses TypeScript 7.0.2 in strict mode. Edit the implementation TypeScript rather than the generated JavaScript. The package-owned native compiler does not change consumer compiler pins. Dependency Cruiser and SonarJS still carry tool-local TS6 compatibility dependencies; see [TypeScript tool compatibility](docs/reference.md#typescript-tool-compatibility).
+
+## Submit a change
 
 1. Open an issue for a new preset, rule, or dependency policy so maintainers can discuss its consumer impact with you.
 2. Submit a focused pull request with a Conventional Commit title. Explain which presets or consumers are affected and update the examples when behavior changes.
@@ -25,7 +42,7 @@ The [security policy](SECURITY.md) describes private reporting.
 2. The [Stage npm release](https://github.com/servrox/code-quality/actions/workflows/publish-release.yml) GitHub Actions workflow verifies the exact release archive and stages it automatically. Manual runs verify and upload the archive for inspection. The workflow reads the version from `package.json` in either case.
 3. Open **Staged Packages** on npm and match the version and stage ID to the staging run summary. Run `npm stage download <stage-id>` and `sha256sum <downloaded-tarball>` to match the archive to the SHA-256 in the summary. Approve with 2FA. If a run fails after submission, check the staged list before retrying the same run.
 4. Confirm `npm view @servrox/code-quality dist-tags.latest` matches the approved version. Follow the assigned issue to **Prepare release PR**, select **Run workflow** on `main` and enter the approved version. A subsequent push to `main` also triggers reconciliation. The workflow verifies the archived bytes, publishes the matching GitHub release as Latest, updates the release PR label and closes the issue.
-5. In a fresh project, run the README quickstart with that exact version in place of `latest`, confirm the installed version with `pnpm list @servrox/code-quality --depth 0`, and check the banner on npm.
+5. In a fresh project, run the [installation steps](docs/installation.md#install-or-repair) with that exact version in place of `latest`, confirm the installed version with `pnpm list @servrox/code-quality --depth 0`, and check the banner on npm.
 
 If npm publication succeeded but the GitHub release is missing, rerun **Prepare release PR** with the approved version. If automatic recovery cannot verify the staging receipt, match the published tarball's SHA-256 to the verified archive or staging step summary and use that run's verified commit as the tag target. This also applies when staging succeeded but uploading the receipt failed. The current `main` may already contain later fixes with the same manifest version; it is not evidence of the original publishing commit. Publish the verified revision as GitHub Latest using its changelog notes. Replace the merged PR label `autorelease: pending` with `autorelease: tagged`, close the handoff issue if present and run **Prepare release PR** with the published version. The completed recovery still verifies provenance, run identity, main ancestry and the release PR; it does not require the missing receipt or a successful overall staging job. Publish later source changes under a new version.
 

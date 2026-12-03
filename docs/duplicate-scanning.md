@@ -1,4 +1,29 @@
-# Duplicate scan coverage
+# Duplicate checks and scan coverage
+
+## Standalone CLI
+
+Install the optional `jscpd@5.4.3` peer to use the `code-quality-duplicates` CLI. Start with the strict check. It prints jscpd's clone locations and summary table and fails for any detected duplication.
+
+```sh
+pnpm exec code-quality-duplicates check -- src
+```
+
+The scanner runs directly with jscpd. The optional `dry-refactoring` skill is independent of the package and CI.
+
+### Approved migration baseline
+
+For an explicitly approved migration, create and use a native baseline:
+
+```sh
+pnpm exec code-quality-duplicates update-baseline --baseline tools/duplicates.json -- src
+pnpm exec code-quality-duplicates check --baseline tools/duplicates.json -- src
+```
+
+A baseline-backed check defaults to 3% duplicated lines and fails on any new clone. Reuse the same roots and exclusions in each mode. Use `--ignore <glob>` for extra exclusions and `--threshold` to set an explicit limit. The destination directory must exist. For a symlinked baseline, pass the target file when updating it.
+
+For suite-level migration commands and approval policy, see [Baselines](baselines.md#existing-findings).
+
+## Suite scan coverage
 
 The quality suite excludes common generated artifacts from duplication checks by default. These patterns include directories named `build`, `dist`, `generated`, `_generated`, and `coverage`, even when they appear inside a source root. Selecting `src/build` as a root does not override those patterns.
 
