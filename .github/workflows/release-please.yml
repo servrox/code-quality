@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: read
-      contents: write
+      contents: read
       issues: write
       pull-requests: read
     outputs:
@@ -34,12 +34,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Reconcile the published npm package and GitHub release
-        id: release
+      - name: Check current main and release App setup
+        id: current
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_APP: ${{ vars.RELEASE_PLEASE_APP_SLUG }}
-          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          RELEASE_APP_CLIENT_ID: ${{ vars.RELEASE_PLEASE_APP_CLIENT_ID }}
         run: |
           set -euo pipefail
           current=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq 'select(.protected) | .commit.sha')
@@ -47,7 +47,37 @@ jobs:
             echo 'This run was superseded by a newer commit on main.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          bash scripts/release/finalize-npm-release.sh
+          if [[ -z "$RELEASE_APP" || -z "$RELEASE_APP_CLIENT_ID" ]]; then
+            echo 'Configure the Release Please GitHub App as described in CONTRIBUTING.md.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf 'ready=true\n' >> "$GITHUB_OUTPUT"
+      - name: Get repository-scoped release writer token
+        if: ${{ steps.current.outputs.ready == 'true' }}
+        id: writer
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.RELEASE_PLEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+      - name: Verify release writer App identity
+        if: ${{ steps.current.outputs.ready == 'true' }}
+        env:
+          EXPECTED_APP: ${{ vars.RELEASE_PLEASE_APP_SLUG }}
+          ACTUAL_APP: ${{ steps.writer.outputs.app-slug }}
+        run: test "$ACTUAL_APP" = "$EXPECTED_APP"
+      - name: Reconcile the published npm package and GitHub release
+        if: ${{ steps.current.outputs.ready == 'true' }}
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TOKEN: ${{ steps.writer.outputs.token }}
+          RELEASE_APP: ${{ vars.RELEASE_PLEASE_APP_SLUG }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        run: bash scripts/release/finalize-npm-release.sh
 
   release-please:
     needs: reconcile

@@ -28,6 +28,7 @@ staged_hash() {
 published_hash() { printf '%s\n' "$fixture_hash"; }
 assert_current_main() { :; }
 assert_current_candidate() { :; }
+assert_staging_success() { :; }
 release_notes() { printf 'Release notes\n'; }
 create_release() {
   printf 'create\n'
@@ -39,7 +40,8 @@ mark_tagged() { printf 'tagged\n'; rm "$state/pending"; }
 close_issue() { printf 'close\n'; rm "$state/issue"; }
 
 case "$1" in
-  notify)
+  notify | notify-completed)
+    fixture_scenario=$1
     rm "$state/issue"
     RELEASE_VERSION=$fixture_version
     GITHUB_SHA=$fixture_commit
@@ -53,17 +55,33 @@ case "$1" in
           and contains("actions/runs/28") and contains("actions/workflows/release-please.yml"))
       ' >/dev/null
       printf 'issue created\n' >> "$state/issue"
+      if [[ "$fixture_scenario" == notify-completed ]]; then
+        printf '%s' "$fixture_commit" > "$state/tag"
+        printf '%s' "$tag" > "$state/latest"
+        rm "$state/pending"
+      fi
       printf '{"number":14}\n'
     }
     notify
     notify
-    cat "$state/issue"
+    if [[ "$fixture_scenario" == notify-completed ]]; then
+      [[ ! -f "$state/issue" ]]
+    else
+      cat "$state/issue"
+    fi
     exit
     ;;
   pending) npm=0.6.0 ;;
   wrong-version) expected=0.6.0 ;;
   bad-hash) published_hash() { printf 'wrong hash\n'; } ;;
   bad-tag) printf '%s' dddddddddddddddddddddddddddddddddddddddd > "$state/tag" ;;
+  late-issue)
+    rm "$state/issue"
+    staged_hash() {
+      touch "$state/issue"
+      printf '%s\n' "$fixture_hash"
+    }
+    ;;
   partial)
     printf '%s' "$tag" > "$state/latest"
     printf '%s' "$fixture_commit" > "$state/tag"

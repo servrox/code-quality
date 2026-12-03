@@ -14,6 +14,7 @@ fail() {
 }
 
 api() { gh api "repos/$repo/$1" "${@:2}"; }
+release_api() { GH_TOKEN="${RELEASE_TOKEN:?Set the release App token}" api "$@"; }
 
 optional_api() {
   local response
@@ -31,12 +32,12 @@ release_json() { optional_api "releases/tags/$1"; }
 
 tag_commit() {
   local object type sha
-  object=$(optional_api "git/ref/tags/$1")
+  object=$(optional_api "git/ref/tags/$1") || return 1
   while [[ -n "$object" ]]; do
-    read -r type sha < <(jq -er '.object | [.type, .sha] | @tsv' <<< "$object")
+    read -r type sha < <(jq -er '.object | [.type, .sha] | @tsv' <<< "$object") || return 1
     case "$type" in
       commit) printf '%s\n' "$sha"; return ;;
-      tag) object=$(api "git/tags/$sha") ;;
+      tag) object=$(api "git/tags/$sha") || return 1 ;;
       *) fail "Tag $1 does not resolve to a commit."; return 1 ;;
     esac
   done
@@ -52,14 +53,18 @@ release_candidate() {
     .event == "push" and .head_branch == "main" and .head_sha == $sha
     and .head_repository.full_name == $repo and .path == $workflow' >/dev/null ||
     { fail "npm provenance does not match the protected-main staging run."; return 1; }
-  api "$attempt_path/jobs" | jq -e 'any(.jobs[]; .name == "trusted-stage" and .conclusion == "success")' >/dev/null ||
-    { fail "The trusted staging job did not succeed."; return 1; }
   git merge-base --is-ancestor "$commit" "$GITHUB_SHA" ||
     { fail "The staged commit is not in main history."; return 1; }
   pull=$(api "commits/$commit/pulls" --paginate --slurp |
     jq -er --arg sha "$commit" --arg repo "$repo" --arg app "${RELEASE_APP:?Set the Release Please App slug}" \
       -f scripts/release/merged-release-pr.jq | jq -er .number)
   printf '%s %s %s %s\n' "$commit" "$run" "$attempt" "$pull"
+}
+
+assert_staging_success() {
+  api "actions/runs/$1/attempts/$2/jobs" |
+    jq -e 'any(.jobs[]; .name == "trusted-stage" and .conclusion == "success")' >/dev/null ||
+    { fail "The trusted staging job did not succeed."; return 1; }
 }
 
 assert_current_candidate() {
@@ -102,10 +107,10 @@ create_release() {
   assert_current_main
   target=$(tag_commit "$tag")
   if [[ -z "$target" ]]; then
-    api git/refs -f ref="refs/tags/$tag" -f sha="$commit" >/dev/null
+    release_api git/refs -f ref="refs/tags/$tag" -f sha="$commit" >/dev/null
   fi
   [[ "$(tag_commit "$tag")" == "$commit" ]] || { fail "Tag $tag changed before publication."; return 1; }
-  api releases -f tag_name="$tag" -f target_commitish="$commit" -f name="$tag" -f body="$notes" \
+  release_api releases -f tag_name="$tag" -f target_commitish="$commit" -f name="$tag" -f body="$notes" \
     -f make_latest=true >/dev/null
 }
 
@@ -191,6 +196,7 @@ reconcile() {
   fi
 
   assert_current_candidate "$commit" "$version"
+  assert_staging_success "$run" "$attempt"
   expected_hash=$(staged_hash "$run" "$attempt" "$version" "$commit")
   actual_hash=$(published_hash "$version")
   [[ "$expected_hash" == "$actual_hash" && "$expected_hash" =~ ^[a-f0-9]{64}$ ]] ||
@@ -204,13 +210,14 @@ reconcile() {
     create_release "$tag" "$commit" "$notes"
   elif [[ "$latest" != "$tag" ]]; then
     release_id=$(jq -er .id <<< "$release")
-    api "releases/$release_id" --method PATCH -f make_latest=true >/dev/null
+    release_api "releases/$release_id" --method PATCH -f target_commitish="$commit" -f make_latest=true >/dev/null
   fi
   [[ "$(tag_commit "$tag")" == "$commit" && "$(github_latest)" == "$tag" ]] ||
     { fail "GitHub did not report $tag as Latest on the verified commit."; return 1; }
   if [[ "$tagged" == false ]]; then
     mark_tagged "$pull"
   fi
+  issue=$(issue_number "$version" "$commit" open)
   if [[ -n "$issue" ]]; then
     close_issue "$issue"
   fi

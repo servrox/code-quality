@@ -7,11 +7,13 @@ const run = (scenario: string) =>
 
 const cases = [
   ["notify", 0, "issue created", ""],
+  ["notify-completed", 0, "close", ""],
   ["pending", 0, "pending", ""],
   ["wrong-version", 1, "", "manifest"],
   ["publish", 0, "create\ntagged\nclose\nready", ""],
   ["bad-hash", 1, "", "SHA-256"],
   ["bad-tag", 1, "", "different commit"],
+  ["late-issue", 0, "create\ntagged\nclose\nready", ""],
   ["partial", 0, "tagged\nclose\nready\nready", ""],
   ["newer", 1, "", "newer"],
   ["wrong-candidate", 1, "", "different candidate"],
