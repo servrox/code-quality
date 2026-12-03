@@ -78,7 +78,15 @@ const validateCommand = ({ mode, paths, scope }: Command, first: string | undefi
   validateFix(mode, paths, scope, first);
 };
 
-export const parseCommand = ([name, ...args]: string[]): Invocation => {
+// Paths and help can follow the scope prepended by the generated fix script.
+const fixSelectionArgs = (args: string[]) =>
+  args[0] === "--scope" && args[1] === "all" && (args[2] === "--" || args[2] === "--help")
+    ? args.slice(2)
+    : args;
+
+export const parseCommand = ([name, ...argv]: string[]): Invocation => {
+  const args = name === "fix" ? fixSelectionArgs(argv) : argv;
+
   if (name === undefined || ["--help", "-h"].includes(name) || args[0] === "--help") {
     return { mode: "help" };
   }

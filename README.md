@@ -19,7 +19,7 @@ pnpm install
 
 Use the package runner for your repository, such as `npm exec --package=@servrox/code-quality@latest -- code-quality setup` or `yarn dlx -p @servrox/code-quality@latest code-quality setup`. Run the command from the repository root. Setup and repair preview changes by default. Apply after reviewing any occupied script names and incompatible tool declarations.
 
-Setup and repair edit `package.json`. If setup reports an occupied script, review its manifest entry even if the referenced file was deleted. If a tool version conflicts, review the version required by the chosen release before changing the pin.
+Setup and repair edit `package.json`. They update the previous standard `quality:fix` script from `code-quality fix` to `code-quality fix --scope all`. If setup reports an occupied script, review its manifest entry even if the referenced file was deleted. If a tool version conflicts, review the version required by the chosen release before changing the pin.
 
 If `pnpm dlx` reports multiple binaries, check which release it resolved. Releases before 0.3.0 did not include the setup command. Use `pnpm dlx --package=@servrox/code-quality@0.3.0 code-quality setup` to select the release and executable explicitly.
 
@@ -81,7 +81,7 @@ Pass identities must be unique. Each pass defaults to its normalized config path
 
 Doctor and selected-command preflight resolve native `options.typeAware` and `options.typeCheck` through Oxlint, including inherited configurations. A suite setting of `typeAware: true` enables the CLI flag; `false` only omits that flag and does not disable a native type-aware option. Native `options.typeCheck: true` also requires native `options.typeAware: true` or a suite `typeAware: true`; doctor rejects the invalid combination. TypeScript coverage and optional peer checks follow the effective setting.
 
-Named scopes come from the consumer-owned `scopes` map in `code-quality.config.mjs`; the default is an empty map. Setup does not invent scope names. Add them for recurring groups, such as a feature and its tests, or pass a directory directly for an ad hoc selection. Use `scopes` to name repo-relative file globs for focused lint and format. Each pattern must select maintained source. Run `pnpm run quality:check --scope consultation` for a configured scope named `consultation`. Set `changedBase: "origin/main"` to use that branch's merge base with HEAD. An explicit `--base REF` compares against that ref.
+`--scope all` selects maintained lint and format files recursively from the repository root, just like `-- .`. A consumer-defined `scopes.all` takes precedence. The consumer-owned `scopes` map in `code-quality.config.mjs` accepts repo-relative file globs for recurring focused selections. Each pattern must select maintained source. Run `pnpm run quality:check --scope consultation` for a configured scope named `consultation`. Set `changedBase: "origin/main"` to use that branch's merge base with HEAD. An explicit `--base REF` compares against that ref.
 
 For additional mandatory checks, put their existing root script names in `extensions`, for example `extensions: ["check:import-boundaries"]`. The suite runs each script with the owning package manager and propagates failure. Knip, duplicates or architecture can use `{ exception: { reason, owner, revisit } }` when a reviewed repo decision establishes a blocker or inapplicability. The report identifies the gap.
 
@@ -90,14 +90,20 @@ For additional mandatory checks, put their existing root script names in `extens
 | `quality:check` | All five tools and repo extensions, including source checkouts without Git |
 | `quality:check:changed` | Git-selected files through Oxlint and Oxfmt |
 | `quality:report` | Findings and coverage, including `--json` |
-| `quality:fix` | Apply supported fixes for files or recursive directories (`-- PATH...`) or one named scope (`--scope NAME`) |
+| `quality:fix` | Apply supported fixes in `all` by default, or select paths (`-- PATH...`) or a named scope (`--scope NAME`) |
 | `quality:doctor` | Check manifest scripts, tool peers and configured paths |
 
-`quality:fix` accepts complete directories and mixed selections:
+Run the full check before and after the fix. For a smaller fix, append paths or a configured scope:
 
 ```sh
-pnpm run quality:fix -- src/
+pnpm run quality:check
+pnpm run quality:fix
+pnpm run quality:check
+```
+
+```sh
 pnpm run quality:fix -- src/orders/ tests/orders.test.ts
+pnpm run quality:fix --scope consultation
 pnpm exec code-quality fix -- .
 ```
 

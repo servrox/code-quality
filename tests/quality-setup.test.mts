@@ -50,6 +50,7 @@ void test("preview, apply and repeat preserve the manifest and use the standard 
   chmodSync(file, 0o640);
 
   const preview = setup(root, { peerDependencies }, manifest);
+  assert.equal(preview.scripts["quality:fix"], "code-quality fix --scope all");
   assert.deepEqual(preview, {
     changed: true,
     applied: false,
@@ -79,6 +80,39 @@ void test("preview, apply and repeat preserve the manifest and use the standard 
     devDependencies: {},
   });
   assert.equal(readFileSync(file, "utf-8"), updated);
+});
+
+void test("migrates only the previous standard fix script", (t) => {
+  const manifest = {
+    scripts: { ...scripts, "quality:fix": "code-quality fix" },
+    devDependencies: { ...peerDependencies, [provider]: "latest" },
+  };
+  const { root, file, source } = fixture(t, manifest);
+  const preview = setup(root, { peerDependencies }, manifest);
+  assert.deepEqual(preview, {
+    changed: true,
+    applied: false,
+    scripts: { "quality:fix": "code-quality fix --scope all" },
+    devDependencies: {},
+  });
+  assert.equal(readFileSync(file, "utf-8"), source);
+  assert.deepEqual(setup(root, { apply: true, peerDependencies }, manifest), {
+    ...preview,
+    applied: true,
+  });
+  const current = z.looseObject({}).parse(JSON.parse(readFileSync(file, "utf-8")));
+  assert.equal(setup(root, { apply: true, peerDependencies }, current).changed, false);
+
+  const customized = {
+    ...manifest,
+    scripts: { ...manifest.scripts, "quality:fix": "code-quality fix --scope tooling" },
+  };
+  const custom = fixture(t, customized);
+  assert.throws(
+    () => setup(custom.root, { apply: true, peerDependencies }, customized),
+    /scripts\.quality:fix/u
+  );
+  assert.equal(readFileSync(custom.file, "utf-8"), custom.source);
 });
 
 void test("reports all existing conflicting scripts and incompatible tool declarations before writing", (t) => {

@@ -21,7 +21,10 @@ const usage = `Usage: code-quality <command>
   fix (--scope NAME | -- PATH...)    Safely lint-fix and format a named scope or files/directories.
   doctor                             Verify the setup, tools and paths.
   setup|repair [--apply]             Preview or write the standard manifest entries.
-  baseline create|prune GATE         Write a reviewed baseline for lint, deadcode, duplicates or architecture.`;
+  baseline create|prune GATE         Write a reviewed baseline for lint, deadcode, duplicates or architecture.
+
+  --scope all selects all maintained lint and format files unless the repository defines scopes.all.
+  The generated quality:fix script uses --scope all. Append -- PATH... or --scope NAME to narrow it.`;
 
 const peers = pkg.peerDependencies;
 
